@@ -7,10 +7,19 @@ import { extractApkMirrors, extractSha256 } from '../game/releaseNotes';
 
 export const UPDATE_REPOSITORY = 'sprogFall/romantic-restaurant';
 export const LATEST_RELEASE_URL = `https://api.github.com/repos/${UPDATE_REPOSITORY}/releases/latest`;
-/** 国内访问 GitHub Release 资产常限速，默认附加 gh-proxy.com 镜像作为加速与回退 */
-export const GITHUB_PROXY_PREFIX = 'https://gh-proxy.com/';
+/**
+ * 国内 GitHub Release 加速节点列表（按实测吞吐从高到低排序）。
+ * 若某节点限速/超时，将自动竞速优选或按序回退到下一节点。
+ */
+export const GITHUB_PROXY_PREFIXES = [
+  'https://edgeone.gh-proxy.org/',
+  'https://ghproxy.vip/',
+  'https://gh-proxy.com/',
+] as const;
+export const GITHUB_PROXY_PREFIX = GITHUB_PROXY_PREFIXES[0];
 export const UPDATE_DIRECTORY = `${FileSystem.documentDirectory ?? ''}updates/`;
 const REQUEST_TIMEOUT_MS = 25_000;
+const PROBE_TIMEOUT_MS = 4_000;
 
 export interface GithubReleaseAsset {
   name: string;
@@ -68,8 +77,8 @@ export function toAppRelease(row: GithubReleaseRow): AppRelease | null {
   };
 }
 
-/** GitHub Release 下载链接 → gh-proxy.com 国内加速地址 */
-export function buildProxyUrl(url: string): string | null {
+/** GitHub Release 下载链接 → 指定加速代理地址 */
+export function buildProxyUrl(url: string, prefix: string = GITHUB_PROXY_PREFIX): string | null {
   let parsed: URL;
   try {
     parsed = new URL(url);
@@ -78,18 +87,59 @@ export function buildProxyUrl(url: string): string | null {
   }
   if (parsed.protocol !== 'https:' || parsed.host !== 'github.com') return null;
   if (!parsed.pathname.includes('/releases/download/')) return null;
-  return `${GITHUB_PROXY_PREFIX}${parsed.toString()}`;
+  return `${prefix}${parsed.toString()}`;
 }
 
-/** 优先级：Release 说明里声明的 APK-Mirror → gh-proxy.com → GitHub 直连（去重） */
+/** 优先级：Release 显式 APK-Mirror → 多国内加速节点 → GitHub 直连（去重） */
 export function resolveDownloadUrls(release: AppRelease): string[] {
   const candidates = [...release.mirrors];
-  const proxy = buildProxyUrl(release.apkUrl);
-  if (proxy !== null) candidates.push(proxy);
+  for (const prefix of GITHUB_PROXY_PREFIXES) {
+    const proxy = buildProxyUrl(release.apkUrl, prefix);
+    if (proxy !== null) candidates.push(proxy);
+  }
   candidates.push(release.apkUrl);
 
   const seen = new Set<string>();
   return candidates.filter((url) => (seen.has(url) ? false : (seen.add(url), true)));
+}
+
+/**
+ * 并发探测各候选镜像首段（64KB）响应速度，把实际吞吐最快且可用的节点排到最前。
+ * 若探测全部超时或环境不支持 Range，则回退保留原始优先级顺序。
+ */
+export async function rankDownloadUrls(urls: string[]): Promise<string[]> {
+  if (urls.length <= 1 || typeof fetch !== 'function') return urls;
+
+  const probeOne = async (url: string): Promise<{ url: string; elapsedMs: number } | null> => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
+    const start = Date.now();
+    try {
+      const res = await fetch(url, {
+        method: 'GET',
+        headers: { Range: 'bytes=0-65535' },
+        signal: controller.signal,
+      });
+      if (!res.ok) return null;
+      // 读取实际响应体，避免只看响应头误判“假快真卡流”的限速节点
+      await res.arrayBuffer();
+      return { url, elapsedMs: Date.now() - start };
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  const results = await Promise.all(urls.map(probeOne));
+  const fast = results
+    .filter((r): r is { url: string; elapsedMs: number } => r !== null)
+    .sort((a, b) => a.elapsedMs - b.elapsedMs)
+    .map((r) => r.url);
+
+  if (fast.length === 0) return urls;
+  const remaining = urls.filter((u) => !fast.includes(u));
+  return [...fast, ...remaining];
 }
 
 export function apkFileName(version: string): string {
@@ -99,9 +149,10 @@ export function apkFileName(version: string): string {
 export async function downloadWithFallback(
   release: AppRelease,
   download: (url: string, onProgress: (progress: DownloadProgress) => void) => Promise<string>,
-  onProgress?: (progress: DownloadProgress) => void
+  onProgress?: (progress: DownloadProgress) => void,
+  rankedUrls?: string[]
 ): Promise<string> {
-  const urls = resolveDownloadUrls(release);
+  const urls = rankedUrls ?? resolveDownloadUrls(release);
   let lastError: unknown = null;
 
   for (const url of urls) {
@@ -165,6 +216,7 @@ export async function downloadApk(
   await clearDownloadedApks();
 
   const fileUri = `${UPDATE_DIRECTORY}${apkFileName(release.version)}`;
+  const rankedUrls = await rankDownloadUrls(resolveDownloadUrls(release));
 
   return downloadWithFallback(
     release,
@@ -183,7 +235,8 @@ export async function downloadApk(
       }
       return result.uri;
     },
-    onProgress
+    onProgress,
+    rankedUrls
   );
 }
 

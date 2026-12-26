@@ -2,7 +2,7 @@ import { isNewerVersion, normalizeVersionTag, parseAppVersion } from '../game/ap
 import { extractApkMirrors, toDisplayNotes } from '../game/releaseNotes';
 import {
   type AppRelease,
-  GITHUB_PROXY_PREFIX,
+  GITHUB_PROXY_PREFIXES,
   buildProxyUrl,
   downloadWithFallback,
   resolveDownloadUrls,
@@ -46,24 +46,25 @@ describe('updateService', () => {
     mirrors: ['https://cdn.example.com/rh.apk'],
   };
 
-  it('orders download URLs as APK-Mirror -> gh-proxy.com -> GitHub direct', () => {
-    expect(buildProxyUrl(sample.apkUrl)).toBe(`${GITHUB_PROXY_PREFIX}${sample.apkUrl}`);
+  it('orders download URLs as APK-Mirror -> ranked China proxies -> GitHub direct', () => {
+    expect(buildProxyUrl(sample.apkUrl)).toBe(`${GITHUB_PROXY_PREFIXES[0]}${sample.apkUrl}`);
     expect(resolveDownloadUrls(sample)).toEqual([
       'https://cdn.example.com/rh.apk',
-      `${GITHUB_PROXY_PREFIX}${sample.apkUrl}`,
+      ...GITHUB_PROXY_PREFIXES.map((prefix) => `${prefix}${sample.apkUrl}`),
       sample.apkUrl,
     ]);
   });
 
   it('falls back to the next mirror when an earlier URL fails', async () => {
     const tried: string[] = [];
+    const expectedLen = resolveDownloadUrls(sample).length;
     const uri = await downloadWithFallback(sample, async (url) => {
       tried.push(url);
-      if (tried.length < 3) throw new Error('timeout');
+      if (tried.length < expectedLen) throw new Error('timeout');
       return 'file:///ok.apk';
     });
     expect(uri).toBe('file:///ok.apk');
-    expect(tried.length).toBe(3);
+    expect(tried.length).toBe(expectedLen);
   });
 
   it('filters out draft and prerelease GitHub releases', () => {

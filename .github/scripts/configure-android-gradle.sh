@@ -28,6 +28,10 @@ set_prop org.gradle.caching true
 # 图片资源已在本地通过脚本预压缩优化，关闭 release PNG crunching 以加速构建
 set_prop android.enablePngCrunchInReleaseBuilds false
 
+# 仅打包 arm64-v8a（覆盖绝大多数现代安卓真机），APK 体积可从 ~72MB 降至 ~38MB，
+# 并显著缩短 CI 编译与国内更新下载时间
+set_prop reactNativeArchitectures arm64-v8a
+
 # 3. 质量门禁由 ci.yml（typecheck + jest）负责，发布构建跳过 lintVitalRelease
 cat >> "$APP_GRADLE" <<'GRADLE_EOF'
 

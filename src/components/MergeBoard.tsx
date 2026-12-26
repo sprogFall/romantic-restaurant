@@ -215,22 +215,63 @@ const BoardTileContent: React.FC<{
   );
 });
 
-/** Pulsing cyan beacon ring shown on generator/chain items after closing ItemGuideModal */
-const GuideHighlightRing: React.FC = React.memo(() => {
-  const pulse = useSharedValue(0.35);
+/** High-contrast golden/orange spotlight beacon shown after closing ItemGuideModal */
+const GuideHighlightRing: React.FC<{ isGenerator?: boolean }> = React.memo(({ isGenerator }) => {
+  const pulse = useSharedValue(0.45);
+  const scale = useSharedValue(0.95);
+  const bounce = useSharedValue(0);
+
   useEffect(() => {
     pulse.value = withRepeat(
       withSequence(
-        withTiming(1, { duration: 480, easing: Easing.inOut(Easing.ease) }),
-        withTiming(0.25, { duration: 480, easing: Easing.inOut(Easing.ease) })
+        withTiming(1, { duration: 420, easing: Easing.inOut(Easing.ease) }),
+        withTiming(0.35, { duration: 420, easing: Easing.inOut(Easing.ease) })
       ),
       -1,
       true
     );
-  }, [pulse]);
-  const anim = useAnimatedStyle(() => ({ opacity: pulse.value }));
+    scale.value = withRepeat(
+      withSequence(
+        withTiming(1.06, { duration: 420, easing: Easing.inOut(Easing.ease) }),
+        withTiming(0.94, { duration: 420, easing: Easing.inOut(Easing.ease) })
+      ),
+      -1,
+      true
+    );
+    if (isGenerator) {
+      bounce.value = withRepeat(
+        withSequence(
+          withTiming(-5, { duration: 360, easing: Easing.inOut(Easing.ease) }),
+          withTiming(0, { duration: 360, easing: Easing.inOut(Easing.ease) })
+        ),
+        -1,
+        true
+      );
+    }
+  }, [pulse, scale, bounce, isGenerator]);
+
+  const ringAnim = useAnimatedStyle(() => ({
+    opacity: pulse.value,
+    transform: [{ scale: scale.value }],
+  }));
+  const pointerAnim = useAnimatedStyle(() => ({
+    transform: [{ translateY: bounce.value }],
+  }));
+
   return (
-    <Animated.View style={[styles.guideRing, anim]} pointerEvents="none" />
+    <View style={styles.guideWrap} pointerEvents="none">
+      <Animated.View
+        style={[
+          isGenerator ? styles.guideRingGen : styles.guideRingChain,
+          ringAnim,
+        ]}
+      />
+      {isGenerator ? (
+        <Animated.View style={[styles.guidePointer, pointerAnim]}>
+          <Text style={styles.guidePointerText}>点我</Text>
+        </Animated.View>
+      ) : null}
+    </View>
   );
 });
 
@@ -404,6 +445,13 @@ export const MergeBoard: React.FC<MergeBoardProps> = ({
                 ? lastEventId
                 : undefined;
 
+            const isGuideTarget = Boolean(guideHighlightIndices?.has(idx));
+            const hasActiveGuide = Boolean(guideHighlightIndices && guideHighlightIndices.size > 0);
+            const isDimmedByGuide = hasActiveGuide && !isGuideTarget;
+            const isGuideGenerator = Boolean(
+              isGuideTarget && cell && ITEMS[cell.itemId]?.isGenerator
+            );
+
             return (
               <View
                 key={`cell_${idx}`}
@@ -416,11 +464,13 @@ export const MergeBoard: React.FC<MergeBoardProps> = ({
                     top: row * cellH,
                     backgroundColor: isLight ? '#A8CDF6' : '#8EB7E9',
                   },
+                  isGuideTarget && (isGuideGenerator ? styles.guideCellGenBg : styles.guideCellChainBg),
+                  isDimmedByGuide && styles.guideDimmedCell,
                   isSelected && styles.selectedCell,
                   isHover && (hoverCanMerge ? styles.hoverMergeCell : styles.hoverSwapCell),
                 ]}
               >
-                {guideHighlightIndices?.has(idx) ? <GuideHighlightRing /> : null}
+                {isGuideTarget ? <GuideHighlightRing isGenerator={isGuideGenerator} /> : null}
                 {isSelected ? <SelectionBrackets width={cellW} height={cellH} /> : null}
                 {cell && !isDragSource ? (
                   <BoardTileContent
@@ -495,7 +545,24 @@ const styles = StyleSheet.create({
     borderWidth: 0.5,
     borderColor: 'rgba(255,255,255,0.18)',
   },
-  guideRing: {
+  guideWrap: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  guideDimmedCell: {
+    opacity: 0.34,
+  },
+  guideCellChainBg: {
+    backgroundColor: '#FEF08A',
+    zIndex: 6,
+  },
+  guideCellGenBg: {
+    backgroundColor: '#FED7AA',
+    zIndex: 8,
+  },
+  guideRingChain: {
     position: 'absolute',
     top: 1,
     left: 1,
@@ -503,9 +570,40 @@ const styles = StyleSheet.create({
     bottom: 1,
     borderRadius: 10,
     borderWidth: 3.5,
-    borderColor: '#38BDF8',
-    backgroundColor: 'rgba(56, 189, 248, 0.28)',
-    zIndex: 7,
+    borderColor: '#F59E0B',
+    backgroundColor: 'rgba(253, 224, 71, 0.25)',
+  },
+  guideRingGen: {
+    position: 'absolute',
+    top: -1,
+    left: -1,
+    right: -1,
+    bottom: -1,
+    borderRadius: 11,
+    borderWidth: 4,
+    borderColor: '#EF4444',
+    backgroundColor: 'rgba(249, 115, 22, 0.28)',
+    ...Platform.select({
+      ios: { shadowColor: '#EF4444', shadowOpacity: 0.9, shadowRadius: 6, shadowOffset: { width: 0, height: 0 } },
+      android: { elevation: 6 },
+      web: { boxShadow: '0 0 12px rgba(239, 68, 68, 0.85)' },
+    }),
+  },
+  guidePointer: {
+    position: 'absolute',
+    top: -16,
+    backgroundColor: '#EF4444',
+    borderRadius: 9,
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    zIndex: 12,
+  },
+  guidePointerText: {
+    color: '#FFFFFF',
+    fontSize: 9.5,
+    fontWeight: '900',
   },
   selectedCell: {
     zIndex: 6,

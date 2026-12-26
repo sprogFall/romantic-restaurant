@@ -113,7 +113,7 @@ export const UpdateCard: React.FC = () => {
 
     return (
       <View>
-        <Text style={styles.hint}>支持 APK-Mirror → gh-proxy.com → GitHub 直连回退</Text>
+        <Text style={styles.hint}>自动测速优选 EdgeOne / 多国内镜像，并支持直连回退</Text>
         <Pressable style={styles.primaryBtn} onPress={() => void check()}>
           <Text style={styles.primaryBtnText}>检查更新</Text>
         </Pressable>
