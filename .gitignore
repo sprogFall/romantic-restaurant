@@ -1,0 +1,16 @@
+node_modules/
+.expo/
+dist/
+web-build/
+android/
+ios/
+*.keystore
+*.jks
+*.apk
+.env
+assets/raw/
+assets/raw_event/
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

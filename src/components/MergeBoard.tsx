@@ -1,0 +1,541 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { Image, Platform, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Animated, {
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
+import { ITEM_IMAGES } from '../game/assets';
+import { BOARD_COLS, BOARD_ROWS, ITEMS } from '../game/catalog';
+import {
+  findMergeablePair,
+  getOrderMatchedIndices,
+  indexToCoord,
+} from '../game/engine';
+import { BoardCell, BoardSlot, CustomerOrder } from '../game/types';
+
+interface MergeBoardProps {
+  board: BoardSlot[];
+  orders: CustomerOrder[];
+  selectedIndex: number | null;
+  boosterX2: boolean;
+  boardWidth: number;
+  lastEventId?: string;
+  lastEventKind?: string;
+  lastEventIndex?: number;
+  onTapCell: (index: number) => void;
+  onDropCell: (fromIndex: number, toIndex: number) => void;
+}
+
+const BoardTileContent: React.FC<{
+  cell: BoardCell;
+  size: number;
+  boosterX2: boolean;
+  isMatchedByOrder: boolean;
+  isHinted: boolean;
+  pulseKey?: string;
+  nowMs: number;
+}> = ({ cell, size, boosterX2, isMatchedByOrder, isHinted, pulseKey, nowMs }) => {
+  const def = ITEMS[cell.itemId];
+  const scale = useSharedValue(1);
+
+  useEffect(() => {
+    if (pulseKey) {
+      scale.value = withSequence(
+        withTiming(0.72, { duration: 45 }),
+        withSpring(1.16, { damping: 8, stiffness: 260 }),
+        withSpring(1, { damping: 12, stiffness: 220 })
+      );
+    }
+  }, [pulseKey, scale]);
+
+  useEffect(() => {
+    if (!cell.spawnedAt) return;
+    if (Date.now() - cell.spawnedAt < 350) {
+      scale.value = withSequence(
+        withTiming(0.55, { duration: 10 }),
+        withSpring(1.12, { damping: 9, stiffness: 240 }),
+        withSpring(1, { damping: 14, stiffness: 220 })
+      );
+    }
+  }, [cell.spawnedAt, scale]);
+
+  const animStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }],
+  }));
+
+  const isCooling = Boolean(cell.cooldownUntil && nowMs < cell.cooldownUntil);
+  const remainSec = isCooling && cell.cooldownUntil
+    ? Math.max(1, Math.ceil((cell.cooldownUntil - nowMs) / 1000))
+    : 0;
+  const isMaxLevel =
+    Boolean(def?.maxLevel && def.level >= def.maxLevel && !def.isGenerator && def.category !== 'coin' && def.category !== 'gem');
+
+  return (
+    <Animated.View style={[styles.tileInner, { width: size, height: size }, animStyle]}>
+      {isHinted && !cell.locked ? <View style={styles.hintGlow} /> : null}
+      <Image
+        source={ITEM_IMAGES[cell.itemId]}
+        style={[
+          { width: size * 0.88, height: size * 0.88 },
+          cell.locked && styles.lockedImg,
+        ]}
+        resizeMode="contain"
+      />
+
+      {/* Dusty cobweb overlay for locked items */}
+      {cell.locked ? (
+        <View style={styles.cobwebOverlay} pointerEvents="none">
+          <View style={styles.cobwebLineA} />
+          <View style={styles.cobwebLineB} />
+          <View style={styles.lockPill}>
+            <Ionicons name="lock-closed" size={9} color="#FFFFFF" />
+          </View>
+        </View>
+      ) : null}
+
+      {/* Generator ready lightning badge */}
+      {!cell.locked && def?.isGenerator && !isCooling ? (
+        <View style={[styles.genBadge, boosterX2 && styles.genBadgeBoosted]}>
+          <Ionicons name="flash" size={10} color="#FFFFFF" />
+        </View>
+      ) : null}
+
+      {/* Generator cooldown badge */}
+      {!cell.locked && def?.isGenerator && isCooling ? (
+        <View style={styles.cooldownBadge}>
+          <Ionicons name="time" size={10} color="#FFFFFF" />
+          <Text style={styles.cooldownText}>{remainSec}s</Text>
+        </View>
+      ) : null}
+
+      {/* Order-matched green checkmark badge */}
+      {!cell.locked && isMatchedByOrder ? (
+        <View style={styles.orderCheck}>
+          <Ionicons name="checkmark" size={11} color="#FFFFFF" />
+        </View>
+      ) : null}
+
+      {/* Max-level gold crown */}
+      {!cell.locked && isMaxLevel ? (
+        <View style={styles.crownBadge}>
+          <Ionicons name="trophy" size={9} color="#FFFFFF" />
+        </View>
+      ) : null}
+
+      {/* Collectible coin/gem subtle sparkle badge */}
+      {!cell.locked && def?.collectType ? (
+        <View style={styles.collectDot}>
+          <Text style={styles.collectDotText}>点</Text>
+        </View>
+      ) : null}
+    </Animated.View>
+  );
+};
+
+export const MergeBoard: React.FC<MergeBoardProps> = ({
+  board,
+  orders,
+  selectedIndex,
+  boosterX2,
+  boardWidth,
+  lastEventId,
+  lastEventKind,
+  lastEventIndex,
+  onTapCell,
+  onDropCell,
+}) => {
+  const framePadding = 6;
+  const innerWidth = Math.max(210, boardWidth - framePadding * 2);
+  const cellSize = innerWidth / BOARD_COLS;
+  const boardHeight = cellSize * BOARD_ROWS;
+
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [hoverIndex, setHoverIndex] = useState<number | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const id = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+
+  const dragX = useSharedValue(0);
+  const dragY = useSharedValue(0);
+  const dragActive = useSharedValue(0);
+  const activeFrom = useSharedValue(-1);
+  const lastHover = useSharedValue(-1);
+
+  const matchedIndices = useMemo(
+    () => getOrderMatchedIndices(board, orders),
+    [board, orders]
+  );
+  const hintPair = useMemo(() => findMergeablePair(board), [board]);
+  const hintSet = useMemo(() => new Set(hintPair ?? []), [hintPair]);
+
+  const computeIndex = (x: number, y: number) => {
+    'worklet';
+    const col = Math.floor(x / cellSize);
+    const row = Math.floor(y / cellSize);
+    if (col < 0 || col >= BOARD_COLS || row < 0 || row >= BOARD_ROWS) return -1;
+    return row * BOARD_COLS + col;
+  };
+
+  const handleStartDrag = (idx: number) => {
+    const cell = board[idx];
+    if (!cell || cell.locked) return;
+    setDragIndex(idx);
+    setHoverIndex(idx);
+  };
+
+  const handleUpdateHover = (idx: number) => {
+    setHoverIndex(idx >= 0 ? idx : null);
+  };
+
+  const handleFinishDrag = (fromIdx: number, toIdx: number) => {
+    setDragIndex(null);
+    setHoverIndex(null);
+    if (fromIdx >= 0 && toIdx >= 0 && fromIdx !== toIdx) {
+      onDropCell(fromIdx, toIdx);
+    }
+  };
+
+  const handleTap = (idx: number) => {
+    if (idx >= 0) onTapCell(idx);
+  };
+
+  const panGesture = Gesture.Pan()
+    .minDistance(6)
+    .onStart((e) => {
+      const idx = computeIndex(e.x, e.y);
+      if (idx < 0) return;
+      activeFrom.value = idx;
+      lastHover.value = idx;
+      dragX.value = e.x;
+      dragY.value = e.y;
+      dragActive.value = 1;
+      runOnJS(handleStartDrag)(idx);
+    })
+    .onUpdate((e) => {
+      if (activeFrom.value < 0) return;
+      dragX.value = e.x;
+      dragY.value = e.y;
+      const hover = computeIndex(e.x, e.y);
+      if (hover !== lastHover.value) {
+        lastHover.value = hover;
+        runOnJS(handleUpdateHover)(hover);
+      }
+    })
+    .onEnd((e) => {
+      const fromIdx = activeFrom.value;
+      const toIdx = computeIndex(e.x, e.y);
+      activeFrom.value = -1;
+      lastHover.value = -1;
+      dragActive.value = 0;
+      runOnJS(handleFinishDrag)(fromIdx, toIdx);
+    })
+    .onFinalize(() => {
+      if (dragActive.value === 1) {
+        dragActive.value = 0;
+        activeFrom.value = -1;
+        lastHover.value = -1;
+        runOnJS(handleFinishDrag)(-1, -1);
+      }
+    });
+
+  const tapGesture = Gesture.Tap().onEnd((e) => {
+    const idx = computeIndex(e.x, e.y);
+    if (idx >= 0) {
+      runOnJS(handleTap)(idx);
+    }
+  });
+
+  const composedGesture = Gesture.Exclusive(panGesture, tapGesture);
+
+  const floatingStyle = useAnimatedStyle(() => ({
+    opacity: dragActive.value,
+    transform: [
+      { translateX: dragX.value - cellSize / 2 },
+      { translateY: dragY.value - cellSize / 2 },
+      { scale: 1.18 },
+    ],
+  }));
+
+  const draggedCell = dragIndex !== null ? board[dragIndex] : null;
+  const hoverCanMerge =
+    dragIndex !== null &&
+    hoverIndex !== null &&
+    hoverIndex !== dragIndex &&
+    board[dragIndex] &&
+    board[hoverIndex] &&
+    board[dragIndex]?.itemId === board[hoverIndex]?.itemId &&
+    Boolean(ITEMS[board[dragIndex]!.itemId]?.nextId);
+
+  return (
+    <View style={[styles.outerFrame, { width: boardWidth, padding: framePadding }]}>
+      <GestureDetector gesture={composedGesture}>
+        <View
+          style={[
+            styles.grid,
+            {
+              width: innerWidth,
+              height: boardHeight,
+            },
+          ]}
+        >
+          {/* Alternating sky-blue checkerboard background */}
+          {board.map((cell, idx) => {
+            const { col, row } = indexToCoord(idx);
+            const isLight = (col + row) % 2 === 0;
+            const isSelected = selectedIndex === idx;
+            const isDragSource = dragIndex === idx;
+            const isHover = hoverIndex === idx && dragIndex !== null && dragIndex !== idx;
+            const pulseKey =
+              lastEventId &&
+              lastEventIndex === idx &&
+              (lastEventKind === 'merge' || lastEventKind === 'spawn')
+                ? lastEventId
+                : undefined;
+
+            return (
+              <View
+                key={`cell_${idx}`}
+                style={[
+                  styles.cell,
+                  {
+                    width: cellSize,
+                    height: cellSize,
+                    left: col * cellSize,
+                    top: row * cellSize,
+                    backgroundColor: isLight ? '#A8CDF6' : '#8EB7E9',
+                  },
+                  isSelected && styles.selectedCell,
+                  isHover && (hoverCanMerge ? styles.hoverMergeCell : styles.hoverSwapCell),
+                ]}
+              >
+                {cell && !isDragSource ? (
+                  <BoardTileContent
+                    cell={cell}
+                    size={cellSize}
+                    boosterX2={boosterX2}
+                    isMatchedByOrder={matchedIndices.has(idx)}
+                    isHinted={hintSet.has(idx)}
+                    pulseKey={pulseKey}
+                    nowMs={nowMs}
+                  />
+                ) : null}
+              </View>
+            );
+          })}
+
+          {/* UI-thread floating drag preview */}
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.floatingItem,
+              { width: cellSize, height: cellSize },
+              floatingStyle,
+            ]}
+          >
+            {draggedCell ? (
+              <Image
+                source={ITEM_IMAGES[draggedCell.itemId]}
+                style={{ width: cellSize * 0.94, height: cellSize * 0.94 }}
+                resizeMode="contain"
+              />
+            ) : null}
+          </Animated.View>
+        </View>
+      </GestureDetector>
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  outerFrame: {
+    borderRadius: 16,
+    backgroundColor: '#D6A46E',
+    borderWidth: 2.5,
+    borderColor: '#FFF0C9',
+    alignSelf: 'center',
+    ...Platform.select({
+      ios: { shadowColor: '#4A2B0D', shadowOpacity: 0.3, shadowRadius: 8, shadowOffset: { width: 0, height: 4 } },
+      android: { elevation: 6 },
+      web: { boxShadow: '0 4px 14px rgba(74,43,13,0.28)' },
+    }),
+  },
+  grid: {
+    borderRadius: 10,
+    overflow: 'hidden',
+    position: 'relative',
+    backgroundColor: '#7FA8DE',
+    ...Platform.select({
+      web: {
+        touchAction: 'none',
+        userSelect: 'none',
+      } as object,
+    }),
+  },
+  cell: {
+    position: 'absolute',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 0.5,
+    borderColor: 'rgba(255,255,255,0.18)',
+  },
+  selectedCell: {
+    borderWidth: 2.5,
+    borderColor: '#FFFBEB',
+    zIndex: 4,
+    backgroundColor: '#B8DCFF',
+  },
+  hoverMergeCell: {
+    borderWidth: 2.8,
+    borderColor: '#FDE047',
+    backgroundColor: '#DBEAFE',
+    zIndex: 5,
+  },
+  hoverSwapCell: {
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+    zIndex: 4,
+  },
+  tileInner: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  hintGlow: {
+    position: 'absolute',
+    width: '82%',
+    height: '82%',
+    borderRadius: 14,
+    backgroundColor: 'rgba(255, 250, 200, 0.35)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 245, 160, 0.72)',
+  },
+  lockedImg: {
+    opacity: 0.52,
+  },
+  cobwebOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(218, 210, 198, 0.42)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  cobwebLineA: {
+    position: 'absolute',
+    width: '130%',
+    height: 1.5,
+    backgroundColor: 'rgba(255,255,255,0.72)',
+    transform: [{ rotate: '40deg' }],
+  },
+  cobwebLineB: {
+    position: 'absolute',
+    width: '130%',
+    height: 1.5,
+    backgroundColor: 'rgba(255,255,255,0.72)',
+    transform: [{ rotate: '-40deg' }],
+  },
+  lockPill: {
+    position: 'absolute',
+    bottom: 2,
+    right: 2,
+    width: 15,
+    height: 15,
+    borderRadius: 7.5,
+    backgroundColor: 'rgba(92, 74, 62, 0.85)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  genBadge: {
+    position: 'absolute',
+    right: 1,
+    bottom: 1,
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: '#F59E0B',
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  genBadgeBoosted: {
+    backgroundColor: '#D946EF',
+    borderColor: '#FDE047',
+  },
+  cooldownBadge: {
+    position: 'absolute',
+    bottom: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 1,
+    backgroundColor: 'rgba(30, 41, 59, 0.82)',
+    borderRadius: 8,
+    paddingHorizontal: 4,
+    paddingVertical: 1,
+  },
+  cooldownText: {
+    color: '#FFFFFF',
+    fontSize: 8.5,
+    fontWeight: '800',
+  },
+  orderCheck: {
+    position: 'absolute',
+    right: 1,
+    bottom: 1,
+    width: 17,
+    height: 17,
+    borderRadius: 8.5,
+    backgroundColor: '#22C55E',
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  crownBadge: {
+    position: 'absolute',
+    left: 2,
+    bottom: 2,
+    width: 15,
+    height: 15,
+    borderRadius: 7.5,
+    backgroundColor: '#F59E0B',
+    borderWidth: 1.2,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  collectDot: {
+    position: 'absolute',
+    right: 1,
+    top: 1,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: '#EF4444',
+    borderWidth: 1,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  collectDotText: {
+    color: '#FFFFFF',
+    fontSize: 8,
+    fontWeight: '900',
+  },
+  floatingItem: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 99,
+  },
+});

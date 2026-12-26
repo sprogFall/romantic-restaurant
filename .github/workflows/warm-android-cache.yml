@@ -1,0 +1,60 @@
+name: Warm Android Cache
+
+# 在 main 分支预热 Gradle User Home 与 build cache（GitHub Actions 缓存按 ref 隔离，
+# tag 触发的 release.yml 会回退读取 main 分支缓存，从而避免每次发版冷启动下载依赖）。
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'package.json'
+      - 'package-lock.json'
+      - 'app.config.js'
+      - '.github/scripts/configure-android-gradle.sh'
+      - '.github/workflows/warm-android-cache.yml'
+
+concurrency:
+  group: warm-android-cache
+  cancel-in-progress: true
+
+env:
+  EXPO_NO_TELEMETRY: '1'
+
+jobs:
+  warm-cache:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+          cache: npm
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      # 固定在 v5，与 release.yml 保持缓存 key 格式一致
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: 安装依赖
+        run: npm ci --legacy-peer-deps
+
+      - name: 生成 Android 工程（expo prebuild）
+        run: npx expo prebuild --platform android --no-install
+
+      - name: 调优 Gradle 构建参数
+        run: bash .github/scripts/configure-android-gradle.sh
+
+      - name: 切换 Gradle 分发包为 -bin
+        run: |
+          sed -i 's#gradle-\([0-9.]*\)-all\.zip#gradle-\1-bin.zip#' android/gradle/wrapper/gradle-wrapper.properties
+          grep distributionUrl android/gradle/wrapper/gradle-wrapper.properties
+
+      - name: 预热 Gradle 依赖与构建缓存
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease --build-cache

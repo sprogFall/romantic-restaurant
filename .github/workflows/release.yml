@@ -1,0 +1,172 @@
+name: Release Build
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+concurrency:
+  group: release-build
+  cancel-in-progress: false
+
+env:
+  EXPO_NO_TELEMETRY: '1'
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+          cache: npm
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      # 固定在 v5：与 warm-android-cache.yml 复用同一份 main 缓存 key 格式
+      - uses: gradle/actions/setup-gradle@v5
+
+      - name: 安装依赖
+        run: npm ci --legacy-peer-deps
+
+      - name: 输出构建环境信息
+        run: node -e "const read=(n)=>{try{return require(n+'/package.json').version}catch{return '缺失'}};console.log('commit', process.env.GITHUB_SHA);console.log('node', process.version, '| expo', read('expo'), '| expo-font', read('expo-font'), '| expo-modules-core', read('expo-modules-core'), '| react-native', read('react-native'))"
+
+      - name: 校验依赖与 Expo SDK 匹配
+        run: npx expo install --check
+
+      - name: 解析版本号与发布标签
+        run: |
+          echo "ANDROID_VERSION_CODE=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            echo "APP_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+            echo "RELEASE_TAG=${GITHUB_REF_NAME}" >> "$GITHUB_ENV"
+            git fetch --force --tags origin "refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}" >/dev/null 2>&1 || true
+            TAG_NOTES=$(git tag -l --format='%(contents)' "$GITHUB_REF_NAME" 2>/dev/null || true)
+            {
+              echo 'RELEASE_NOTES<<RELEASE_NOTES_EOF'
+              printf '%s\n' "$TAG_NOTES"
+              echo 'RELEASE_NOTES_EOF'
+            } >> "$GITHUB_ENV"
+          else
+            echo "RELEASE_TAG=build-${GITHUB_RUN_NUMBER}" >> "$GITHUB_ENV"
+          fi
+
+      - name: 检测签名配置
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ]; then
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
+            echo "HAS_KEYSTORE=true" >> "$GITHUB_ENV"
+            echo "已检测到正式签名 keystore，将输出正式签名 APK。"
+          else
+            echo "HAS_KEYSTORE=false" >> "$GITHUB_ENV"
+            echo "::notice::未配置 ANDROID_KEYSTORE_* Secrets，本次将使用默认签名构建可直接安装测试的 APK。"
+          fi
+
+      - name: 生成 Android 工程（expo prebuild）
+        run: npx expo prebuild --platform android --no-install
+
+      - name: 调优 Gradle 构建参数
+        run: bash .github/scripts/configure-android-gradle.sh
+
+      - name: 切换 Gradle 分发包为 -bin
+        run: |
+          sed -i 's#gradle-\([0-9.]*\)-all\.zip#gradle-\1-bin.zip#' android/gradle/wrapper/gradle-wrapper.properties
+          grep distributionUrl android/gradle/wrapper/gradle-wrapper.properties
+
+      - name: 打包 APK（gradle assembleRelease）
+        env:
+          KEYSTORE_FILE: ${{ runner.temp }}/release.keystore
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          cd android
+          chmod +x gradlew
+          if [ "$HAS_KEYSTORE" = "true" ]; then
+            ./gradlew assembleRelease \
+              --build-cache \
+              -Pandroid.injected.signing.store.file="$KEYSTORE_FILE" \
+              -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
+              -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+              -Pandroid.injected.signing.key.password="$KEYSTORE_PASSWORD"
+          else
+            ./gradlew assembleRelease --build-cache
+          fi
+
+      - name: 校验 APK 签名
+        if: env.HAS_KEYSTORE == 'true'
+        run: |
+          APK=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --print-certs "$APK"
+          if "$APKSIGNER" verify --print-certs "$APK" | grep -q "CN=Android Debug"; then
+            echo "::error::APK 仍是 debug 签名，keystore 注入未生效"
+            exit 1
+          fi
+
+      - name: 整理产物
+        run: |
+          APK=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
+          NAME="romantic-harbor-${RELEASE_TAG}.apk"
+          cp "$APK" "$NAME"
+          SHA256_FILE="${NAME}.sha256"
+          sha256sum "$NAME" | awk '{print $1}' > "$SHA256_FILE"
+          ls -lh "$NAME" "$SHA256_FILE"
+          echo "APK_NAME=$NAME" >> "$GITHUB_ENV"
+          echo "APK_SHA256_FILE=$SHA256_FILE" >> "$GITHUB_ENV"
+          echo "APK_SIZE=$(stat -c%s "$NAME")" >> "$GITHUB_ENV"
+
+      - name: 发布 Release（APK 可直接点击下载安装）
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          APK="$APK_NAME"
+          SHA256_FILE="$APK_SHA256_FILE"
+          TITLE="浪漫餐厅 · 海畔小馆 ${RELEASE_TAG}"
+          SIGN_NOTE="已使用仓库 keystore 正式签名"
+          if [ "$HAS_KEYSTORE" != "true" ]; then
+            SIGN_NOTE="默认测试签名（未配置 keystore Secrets）"
+          fi
+
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ -n "${RELEASE_NOTES:-}" ]; then
+            NOTES=$(printf '%s\n' "$RELEASE_NOTES")
+          else
+            NOTES=$(printf '%s\n' \
+              "Android 安装包（${SIGN_NOTE}）。" \
+              "" \
+              "- 版本：${RELEASE_TAG}" \
+              "- 提交：${GITHUB_SHA}" \
+              "- 构建号：${GITHUB_RUN_NUMBER}" \
+              "- 安装包：${APK}（${APK_SIZE} 字节）" \
+              "" \
+              "在下方 Assets 中直接下载 .apk 安装，无需解压。" \
+              "" \
+              "如需手动校验，可下载 ${SHA256_FILE}。")
+          fi
+
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "$APK" "$SHA256_FILE" --clobber
+            gh release edit "$RELEASE_TAG" --notes "$NOTES"
+          else
+            if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+              EXTRA=""
+            else
+              EXTRA="--prerelease --target=$GITHUB_SHA"
+            fi
+            gh release create "$RELEASE_TAG" "$APK" "$SHA256_FILE" --title "$TITLE" --notes "$NOTES" $EXTRA
+          fi
+
+          URL=$(gh release view "$RELEASE_TAG" --json url -q .url)
+          echo "APK 下载地址：$URL" >> "$GITHUB_STEP_SUMMARY"
