@@ -62,7 +62,7 @@ export const BottomBar: React.FC<BottomBarProps> = ({
         </View>
       </Pressable>
 
-      {/* Center: Warm peach info bar (faithful to screenshot!) */}
+      {/* Center: Compact single-height peach info pill aligned flush with side buttons */}
       <View style={styles.infoCard}>
         {selectedCell && def ? (
           <View style={styles.selectedRow}>
@@ -76,45 +76,45 @@ export const BottomBar: React.FC<BottomBarProps> = ({
                   <Text style={styles.lvText}>Lv.{def.level}</Text>
                 </View>
               </View>
-              <Text style={styles.infoDesc} numberOfLines={2}>
+              <Text style={styles.infoDesc} numberOfLines={1}>
                 {selectedCell.locked
-                  ? '被尘网覆盖：拖入相同物品即可解锁并合成！'
+                  ? '尘网锁定：拖入相同物品解锁'
                   : def.isGenerator && isCooling
-                  ? `充能中，剩余 ${remainSec} 秒`
+                  ? `充能中 · 剩余 ${remainSec}s`
                   : def.shortDesc}
               </Text>
-              {!selectedCell.locked ? (
-                <View style={styles.actionsRow}>
-                  {def.collectType ? (
-                    <Pressable style={[styles.actBtn, styles.collectBtn]} onPress={onCollect}>
-                      <Text style={styles.actBtnText}>收取 +{def.collectAmount}</Text>
-                    </Pressable>
-                  ) : null}
-                  {def.isGenerator && isCooling ? (
-                    <Pressable style={[styles.actBtn, styles.gemBtn]} onPress={onSpeedUp}>
-                      <Text style={styles.actBtnText}>加速 {speedupCost}💎</Text>
-                    </Pressable>
-                  ) : null}
-                  {!def.isGenerator && def.sellValue > 0 ? (
-                    <Pressable style={[styles.actBtn, styles.sellBtn]} onPress={onSell}>
-                      <Text style={styles.actBtnText}>出售 +{def.sellValue}</Text>
-                    </Pressable>
-                  ) : null}
-                  <Pressable style={[styles.actBtn, styles.stashBtn]} onPress={onStash}>
-                    <Text style={styles.actBtnText}>存入</Text>
-                  </Pressable>
-                </View>
-              ) : null}
             </View>
+            {!selectedCell.locked ? (
+              <View style={styles.actionsCol}>
+                {def.collectType ? (
+                  <Pressable style={[styles.actBtn, styles.collectBtn]} onPress={onCollect}>
+                    <Text style={styles.actBtnText}>收+{def.collectAmount}</Text>
+                  </Pressable>
+                ) : def.isGenerator && isCooling ? (
+                  <Pressable style={[styles.actBtn, styles.gemBtn]} onPress={onSpeedUp}>
+                    <Text style={styles.actBtnText}>{speedupCost}💎</Text>
+                  </Pressable>
+                ) : !def.isGenerator && def.sellValue > 0 ? (
+                  <Pressable style={[styles.actBtn, styles.sellBtn]} onPress={onSell}>
+                    <Text style={styles.actBtnText}>卖+{def.sellValue}</Text>
+                  </Pressable>
+                ) : null}
+                <Pressable style={[styles.actBtn, styles.stashBtn]} onPress={onStash}>
+                  <Text style={styles.actBtnText}>存入</Text>
+                </Pressable>
+              </View>
+            ) : null}
           </View>
         ) : (
           <View style={styles.emptyInfo}>
-            <Text style={styles.emptyInfoText}>点击棋子查看详情，拖动相同物品即可合并升级</Text>
+            <Text style={styles.emptyInfoText} numberOfLines={1}>
+              点击棋子查看详情，拖动相同物品合成
+            </Text>
           </View>
         )}
       </View>
 
-      {/* Right: Renovation hammer/drill button */}
+      {/* Right: Renovation drill button */}
       <Pressable
         onPress={onOpenRenovation}
         style={({ pressed }) => [styles.sideBtn, pressed && styles.pressed]}
@@ -123,7 +123,7 @@ export const BottomBar: React.FC<BottomBarProps> = ({
         <Image source={UI_IMAGES.renovate} style={styles.sideIcon} resizeMode="contain" />
         {canAffordRenovation ? (
           <View style={styles.renovateDot}>
-            <Ionicons name="sparkles" size={11} color="#FFFFFF" />
+            <Ionicons name="sparkles" size={10} color="#FFFFFF" />
           </View>
         ) : null}
       </Pressable>
@@ -131,28 +131,30 @@ export const BottomBar: React.FC<BottomBarProps> = ({
   );
 };
 
+const BAR_HEIGHT = 56;
+
 const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 8,
-    paddingTop: 6,
-    paddingBottom: 6,
-    gap: 8,
+    paddingHorizontal: 6,
+    paddingTop: 3,
+    paddingBottom: 4,
+    gap: 6,
   },
   sideBtn: {
-    width: 56,
-    height: 56,
-    borderRadius: 16,
-    backgroundColor: 'rgba(255,255,255,0.35)',
+    width: BAR_HEIGHT,
+    height: BAR_HEIGHT,
+    borderRadius: 15,
+    backgroundColor: 'rgba(255,255,255,0.38)',
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
   },
   sideIcon: {
-    width: 52,
-    height: 52,
+    width: 48,
+    height: 48,
   },
   countBadge: {
     position: 'absolute',
@@ -160,22 +162,22 @@ const styles = StyleSheet.create({
     backgroundColor: '#0284C7',
     borderColor: '#FFFFFF',
     borderWidth: 1.5,
-    borderRadius: 9,
-    paddingHorizontal: 5,
-    paddingVertical: 1,
+    borderRadius: 8,
+    paddingHorizontal: 4,
+    paddingVertical: 0.5,
   },
   countBadgeText: {
     color: '#FFFFFF',
-    fontSize: 9,
+    fontSize: 8.5,
     fontWeight: '900',
   },
   renovateDot: {
     position: 'absolute',
     top: -1,
     right: -1,
-    width: 20,
-    height: 20,
-    borderRadius: 10,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
     backgroundColor: '#EF4444',
     borderWidth: 1.5,
     borderColor: '#FFFFFF',
@@ -184,27 +186,25 @@ const styles = StyleSheet.create({
   },
   infoCard: {
     flex: 1,
-    minHeight: 68,
-    borderRadius: 16,
+    height: BAR_HEIGHT,
+    borderRadius: 15,
     backgroundColor: '#FBC99A',
     borderWidth: 2,
     borderColor: '#FFE8CE',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingHorizontal: 8,
     justifyContent: 'center',
     ...Platform.select({
-      ios: { shadowColor: '#7C4210', shadowOpacity: 0.22, shadowRadius: 4, shadowOffset: { width: 0, height: 2 } },
+      ios: { shadowColor: '#7C4210', shadowOpacity: 0.2, shadowRadius: 3, shadowOffset: { width: 0, height: 1 } },
       android: { elevation: 3 },
-      web: { boxShadow: '0 2px 6px rgba(124,66,16,0.22)' },
+      web: { boxShadow: '0 2px 5px rgba(124,66,16,0.2)' },
     }),
   },
   emptyInfo: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 6,
   },
   emptyInfoText: {
-    fontSize: 12.5,
+    fontSize: 12,
     fontWeight: '800',
     color: '#6A3B14',
     textAlign: 'center',
@@ -212,56 +212,56 @@ const styles = StyleSheet.create({
   selectedRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
   },
   infoThumb: {
-    width: 42,
-    height: 42,
+    width: 38,
+    height: 38,
   },
   infoTextWrap: {
     flex: 1,
+    justifyContent: 'center',
   },
   titleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 4,
   },
   infoTitle: {
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: '900',
     color: '#4F280A',
+    flexShrink: 1,
   },
   lvPill: {
-    backgroundColor: 'rgba(255,255,255,0.72)',
-    borderRadius: 6,
-    paddingHorizontal: 5,
+    backgroundColor: 'rgba(255,255,255,0.78)',
+    borderRadius: 5,
+    paddingHorizontal: 4,
     paddingVertical: 0.5,
   },
   lvText: {
-    fontSize: 9.5,
+    fontSize: 9,
     fontWeight: '900',
     color: '#92400E',
   },
   infoDesc: {
-    fontSize: 10.5,
+    fontSize: 10,
     fontWeight: '600',
     color: '#783E13',
-    marginTop: 1,
-    lineHeight: 13.5,
+    marginTop: 2,
   },
-  actionsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginTop: 4,
-    flexWrap: 'wrap',
+  actionsCol: {
+    gap: 3,
+    justifyContent: 'center',
   },
   actBtn: {
-    borderRadius: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+    borderRadius: 7,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
     borderWidth: 1,
     borderColor: '#FFFFFF',
+    alignItems: 'center',
+    minWidth: 42,
   },
   collectBtn: {
     backgroundColor: '#16A34A',
@@ -277,7 +277,7 @@ const styles = StyleSheet.create({
   },
   actBtnText: {
     color: '#FFFFFF',
-    fontSize: 10,
+    fontSize: 9.5,
     fontWeight: '900',
   },
   pressed: {

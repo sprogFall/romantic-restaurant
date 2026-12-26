@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   Image,
   Platform,
@@ -14,6 +14,7 @@ import { CUSTOMER_IMAGES, ITEM_IMAGES, UI_IMAGES } from '../game/assets';
 import { CUSTOMERS } from '../game/catalog';
 import { canFulfillOrder, countUnlockedItemsOnBoard } from '../game/engine';
 import { BoardSlot, CustomerOrder } from '../game/types';
+import { EventIcon } from './EventIcon';
 
 interface OrdersStripProps {
   board: BoardSlot[];
@@ -21,18 +22,54 @@ interface OrdersStripProps {
   goalCoins: number;
   goalTarget: number;
   goalStage: number;
+  eventEnergy: number;
+  eventTokens: number;
   onDeliverOrder: (orderId: string) => void;
+  onOpenAdventure: () => void;
+  onOpenSleigh: () => void;
+  onOpenPass: () => void;
 }
 
-export const OrdersStrip: React.FC<OrdersStripProps> = ({
+const EventShortcutCard: React.FC<{
+  title: string;
+  badge?: string | number;
+  badgeColor?: string;
+  bgColors: [string, string];
+  iconId: string;
+  onPress: () => void;
+}> = React.memo(({ title, badge, badgeColor = '#EC4899', bgColors, iconId, onPress }) => (
+  <Pressable
+    onPress={onPress}
+    style={({ pressed }) => [styles.eventCard, pressed && styles.pressed]}
+  >
+    <LinearGradient colors={bgColors} style={styles.eventGrad}>
+      <EventIcon id={iconId} size={36} />
+      <Text style={styles.eventTitle} numberOfLines={1}>
+        {title}
+      </Text>
+      {badge !== undefined ? (
+        <View style={[styles.eventBadge, { backgroundColor: badgeColor }]}>
+          <Text style={styles.eventBadgeText}>{badge}</Text>
+        </View>
+      ) : null}
+    </LinearGradient>
+  </Pressable>
+));
+
+export const OrdersStrip: React.FC<OrdersStripProps> = React.memo(({
   board,
   orders,
   goalCoins,
   goalTarget,
   goalStage,
+  eventEnergy,
+  eventTokens,
   onDeliverOrder,
+  onOpenAdventure,
+  onOpenSleigh,
+  onOpenPass,
 }) => {
-  const counts = countUnlockedItemsOnBoard(board);
+  const counts = useMemo(() => countUnlockedItemsOnBoard(board), [board]);
   const goalPct = Math.min(100, Math.round((goalCoins / Math.max(1, goalTarget)) * 100));
 
   return (
@@ -40,9 +77,13 @@ export const OrdersStrip: React.FC<OrdersStripProps> = ({
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
+        scrollEventThrottle={16}
+        overScrollMode="never"
+        decelerationRate="normal"
+        removeClippedSubviews={Platform.OS === 'android'}
         contentContainerStyle={styles.scrollContent}
       >
-        {/* Left: Stage Coin Goal Meter (matches screenshot's 488/500 bar) */}
+        {/* Stage Goal Meter */}
         <View style={styles.goalCard}>
           <View style={styles.goalBadgeRow}>
             <Image source={UI_IMAGES.coin} style={styles.goalCoinImg} resizeMode="contain" />
@@ -59,10 +100,33 @@ export const OrdersStrip: React.FC<OrdersStripProps> = ({
           <Text style={styles.goalValueText}>
             {goalCoins}/{goalTarget}
           </Text>
-          <Text style={styles.goalHintText}>满额送宝石+体力</Text>
         </View>
 
-        {/* Customer Order Cards */}
+        {/* Compact Event Entry Cards in the same scrollable row */}
+        <EventShortcutCard
+          title="冬日秘境"
+          badge={eventEnergy}
+          badgeColor="#EC4899"
+          bgColors={['#38BDF8', '#0284C7']}
+          iconId="ui_cookie_tree"
+          onPress={onOpenAdventure}
+        />
+        <EventShortcutCard
+          title="雪橇升级"
+          badge={eventTokens}
+          badgeColor="#0284C7"
+          bgColors={['#FB7185', '#E11D48']}
+          iconId="s_sleigh"
+          onPress={onOpenSleigh}
+        />
+        <EventShortcutCard
+          title="进度回馈"
+          bgColors={['#4ADE80', '#16A34A']}
+          iconId="s_cat_vip"
+          onPress={onOpenPass}
+        />
+
+        {/* Customer Orders */}
         {orders.map((order) => {
           const ready = canFulfillOrder(board, order);
           const customer = CUSTOMERS[order.customerId];
@@ -77,7 +141,6 @@ export const OrdersStrip: React.FC<OrdersStripProps> = ({
               ]}
               accessibilityLabel={`${customer.name}的订单`}
             >
-              {/* Customer portrait + reward pills */}
               <View style={styles.customerRow}>
                 <Image
                   source={CUSTOMER_IMAGES[order.customerId]}
@@ -86,7 +149,7 @@ export const OrdersStrip: React.FC<OrdersStripProps> = ({
                 />
                 <View style={styles.rewardsCol}>
                   <View style={styles.smileRewardPill}>
-                    <Ionicons name="happy" size={11} color="#FFB800" />
+                    <Ionicons name="happy" size={10} color="#FFB800" />
                     <Text style={styles.rewardText}>+{order.smileReward}</Text>
                   </View>
                   <View style={styles.coinRewardPill}>
@@ -96,7 +159,6 @@ export const OrdersStrip: React.FC<OrdersStripProps> = ({
                 </View>
               </View>
 
-              {/* Counter ledge tray with requested items */}
               <LinearGradient
                 colors={ready ? ['#DCFCE7', '#BBF7D0'] : ['#FFFFFF', '#E6F0FC']}
                 style={[styles.tray, ready && styles.trayReady]}
@@ -113,7 +175,7 @@ export const OrdersStrip: React.FC<OrdersStripProps> = ({
                         />
                         {have ? (
                           <View style={styles.checkBadge}>
-                            <Ionicons name="checkmark" size={10} color="#FFFFFF" />
+                            <Ionicons name="checkmark" size={9} color="#FFFFFF" />
                           </View>
                         ) : null}
                       </View>
@@ -134,53 +196,56 @@ export const OrdersStrip: React.FC<OrdersStripProps> = ({
       </ScrollView>
     </View>
   );
-};
+});
+
+const CARD_HEIGHT = 76;
 
 const styles = StyleSheet.create({
   wrapper: {
-    marginTop: 2,
-    marginBottom: 4,
+    marginTop: 0,
+    marginBottom: 2,
   },
   scrollContent: {
-    paddingHorizontal: 8,
+    paddingHorizontal: 6,
     paddingBottom: 2,
     alignItems: 'flex-end',
-    gap: 7,
+    gap: 5,
   },
   goalCard: {
-    width: 96,
-    borderRadius: 14,
-    backgroundColor: 'rgba(255, 245, 212, 0.94)',
+    width: 72,
+    height: CARD_HEIGHT,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255, 245, 212, 0.95)',
     borderWidth: 2,
     borderColor: '#E8A845',
-    padding: 6,
+    paddingHorizontal: 5,
+    paddingVertical: 5,
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'space-between',
     ...Platform.select({
-      ios: { shadowColor: '#7C4A12', shadowOpacity: 0.22, shadowRadius: 3, shadowOffset: { width: 0, height: 2 } },
-      android: { elevation: 3 },
-      web: { boxShadow: '0 2px 6px rgba(124,74,18,0.22)' },
+      ios: { shadowColor: '#7C4A12', shadowOpacity: 0.2, shadowRadius: 2, shadowOffset: { width: 0, height: 1 } },
+      android: { elevation: 2 },
+      web: { boxShadow: '0 2px 4px rgba(124,74,18,0.18)' },
     }),
   },
   goalBadgeRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
-    marginBottom: 4,
+    gap: 2,
   },
   goalCoinImg: {
-    width: 18,
-    height: 18,
+    width: 15,
+    height: 15,
   },
   goalStageText: {
-    fontSize: 10.5,
+    fontSize: 9.5,
     fontWeight: '900',
     color: '#7C4A12',
   },
   goalTrack: {
     width: '100%',
-    height: 10,
-    borderRadius: 5,
+    height: 8,
+    borderRadius: 4,
     backgroundColor: '#E7CBA0',
     overflow: 'hidden',
     borderWidth: 1,
@@ -188,86 +253,123 @@ const styles = StyleSheet.create({
   },
   goalFill: {
     height: '100%',
-    borderRadius: 5,
+    borderRadius: 4,
   },
   goalValueText: {
-    marginTop: 3,
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: '900',
     color: '#66380B',
   },
-  goalHintText: {
+  eventCard: {
+    width: 64,
+    height: CARD_HEIGHT,
+    borderRadius: 12,
+    overflow: 'hidden',
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+    ...Platform.select({
+      ios: { shadowColor: '#0F172A', shadowOpacity: 0.2, shadowRadius: 3, shadowOffset: { width: 0, height: 2 } },
+      android: { elevation: 3 },
+      web: { boxShadow: '0 2px 5px rgba(15,23,42,0.2)' },
+    }),
+  },
+  eventGrad: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 4,
+    gap: 2,
+    position: 'relative',
+  },
+  eventTitle: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '900',
+  },
+  eventBadge: {
+    position: 'absolute',
+    top: 3,
+    right: 3,
+    borderRadius: 7,
+    paddingHorizontal: 4,
+    paddingVertical: 0.5,
+    borderWidth: 1,
+    borderColor: '#FFFFFF',
+  },
+  eventBadgeText: {
+    color: '#FFFFFF',
     fontSize: 8.5,
-    fontWeight: '700',
-    color: '#A16207',
+    fontWeight: '900',
   },
   orderCard: {
-    width: 116,
+    width: 102,
     alignItems: 'center',
   },
   orderCardReady: {
-    transform: [{ translateY: -2 }],
+    transform: [{ translateY: -1 }],
   },
   customerRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
     justifyContent: 'center',
-    marginBottom: -8,
+    marginBottom: -9,
     zIndex: 2,
     gap: 2,
   },
   portrait: {
-    width: 58,
-    height: 58,
+    width: 44,
+    height: 44,
   },
   rewardsCol: {
-    gap: 3,
-    paddingBottom: 12,
+    gap: 2,
+    paddingBottom: 11,
   },
   smileRewardPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 2,
+    gap: 1.5,
     backgroundColor: '#FEF3C7',
     borderColor: '#FFFFFF',
     borderWidth: 1,
-    borderRadius: 9,
-    paddingHorizontal: 5,
-    paddingVertical: 1,
+    borderRadius: 8,
+    paddingHorizontal: 4,
+    paddingVertical: 0.5,
   },
   coinRewardPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 2,
+    gap: 1.5,
     backgroundColor: '#FEF08A',
     borderColor: '#FFFFFF',
     borderWidth: 1,
-    borderRadius: 9,
-    paddingHorizontal: 5,
-    paddingVertical: 1,
+    borderRadius: 8,
+    paddingHorizontal: 4,
+    paddingVertical: 0.5,
   },
   rewardCoin: {
-    width: 12,
-    height: 12,
+    width: 10,
+    height: 10,
   },
   rewardText: {
-    fontSize: 10,
+    fontSize: 9,
     fontWeight: '900',
     color: '#5C3A16',
   },
   tray: {
     width: '100%',
-    borderRadius: 12,
+    height: 58,
+    borderRadius: 11,
     borderWidth: 2,
     borderColor: '#FFFFFF',
-    paddingHorizontal: 6,
-    paddingTop: 10,
-    paddingBottom: 5,
+    paddingHorizontal: 4,
+    paddingTop: 7,
+    paddingBottom: 3,
     alignItems: 'center',
+    justifyContent: 'center',
     ...Platform.select({
-      ios: { shadowColor: '#1E3A5F', shadowOpacity: 0.2, shadowRadius: 3, shadowOffset: { width: 0, height: 2 } },
-      android: { elevation: 3 },
-      web: { boxShadow: '0 2px 6px rgba(30,58,95,0.2)' },
+      ios: { shadowColor: '#1E3A5F', shadowOpacity: 0.18, shadowRadius: 2, shadowOffset: { width: 0, height: 1 } },
+      android: { elevation: 2 },
+      web: { boxShadow: '0 2px 5px rgba(30,58,95,0.18)' },
     }),
   },
   trayReady: {
@@ -277,53 +379,53 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
   },
   reqSlot: {
     position: 'relative',
-    width: 38,
-    height: 38,
-    borderRadius: 8,
+    width: 31,
+    height: 31,
+    borderRadius: 7,
     backgroundColor: 'rgba(147,197,253,0.22)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   reqImg: {
-    width: 34,
-    height: 34,
+    width: 28,
+    height: 28,
   },
   checkBadge: {
     position: 'absolute',
     right: -2,
     bottom: -2,
-    width: 15,
-    height: 15,
-    borderRadius: 7.5,
+    width: 13,
+    height: 13,
+    borderRadius: 6.5,
     backgroundColor: '#22C55E',
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
   },
   customerName: {
-    marginTop: 2,
-    fontSize: 9.5,
+    marginTop: 1,
+    fontSize: 8.5,
     fontWeight: '800',
     color: '#3B6496',
   },
   deliverPill: {
-    marginTop: 2,
+    marginTop: 1,
     backgroundColor: '#16A34A',
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 1,
+    borderRadius: 7,
+    paddingHorizontal: 9,
+    paddingVertical: 0.5,
   },
   deliverText: {
     color: '#FFFFFF',
-    fontSize: 10,
+    fontSize: 9.5,
     fontWeight: '900',
   },
   pressed: {
-    transform: [{ scale: 0.96 }],
+    transform: [{ scale: 0.95 }],
   },
 });

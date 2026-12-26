@@ -2,9 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   ImageBackground,
   Platform,
-  Pressable,
   StyleSheet,
-  Text,
   View,
   useWindowDimensions,
 } from 'react-native';
@@ -13,7 +11,6 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { AdventureMapModal } from './src/components/AdventureMapModal';
 import { BottomBar } from './src/components/BottomBar';
-import { EventIcon } from './src/components/EventIcon';
 import { FeedbackBanner } from './src/components/FeedbackBanner';
 import { MergeBoard } from './src/components/MergeBoard';
 import { OrdersStrip } from './src/components/OrdersStrip';
@@ -24,7 +21,7 @@ import { SleighUpgradeModal } from './src/components/SleighUpgradeModal';
 import { StorageModal } from './src/components/StorageModal';
 import { TopHud } from './src/components/TopHud';
 import { SCENE_IMAGES } from './src/game/assets';
-import { BOARD_COLS, BOARD_ROWS, RENOVATION_TASKS } from './src/game/catalog';
+import { RENOVATION_TASKS } from './src/game/catalog';
 import { useEventStore } from './src/store/useEventStore';
 import { useGameStore } from './src/store/useGameStore';
 
@@ -102,12 +99,12 @@ function GameScreen() {
     return () => clearTimeout(t);
   }, [eventToast, clearEventToast]);
 
-  // Fit portrait phone ratio comfortably on both Android and wide desktop browsers
+  // Maximize playable board edge-to-edge horizontally and stretch cleanly vertically
   const shellWidth = Math.min(width, 460);
-  const maxBoardByWidth = shellWidth - 14;
-  const reservedHeight = Platform.OS === 'web' ? 344 : 354;
-  const maxBoardByHeight = ((Math.max(300, height - reservedHeight)) / BOARD_ROWS) * BOARD_COLS;
-  const boardWidth = Math.floor(Math.min(maxBoardByWidth, maxBoardByHeight));
+  const boardWidth = Math.floor(shellWidth - 4);
+  const [boardAreaHeight, setBoardAreaHeight] = useState(0);
+  const fallbackBoardHeight = Math.max(360, height - (Platform.OS === 'web' ? 228 : 252));
+  const targetBoardHeight = boardAreaHeight > 0 ? Math.floor(boardAreaHeight - 2) : fallbackBoardHeight;
 
   const selectedCell = selectedIndex !== null ? board[selectedIndex] ?? null : null;
   const canAffordRenovation = RENOVATION_TASKS.some(
@@ -140,55 +137,34 @@ function GameScreen() {
             onPressSettings={() => setSettingsOpen(true)}
           />
 
-          {/* Seasonal Event Shortcuts matching the 4 uploaded screens */}
-          <View style={styles.eventBar}>
-            <Pressable
-              onPress={() => setAdventureOpen(true)}
-              style={({ pressed }) => [styles.eventPill, styles.eventPillSnow, pressed && styles.evPressed]}
-            >
-              <EventIcon id="ui_cookie_tree" size={22} />
-              <Text style={styles.eventPillText}>冬日秘境</Text>
-              <View style={styles.evBadge}>
-                <Text style={styles.evBadgeText}>{eventEnergy}</Text>
-              </View>
-            </Pressable>
-
-            <Pressable
-              onPress={() => setSleighOpen(true)}
-              style={({ pressed }) => [styles.eventPill, styles.eventPillSleigh, pressed && styles.evPressed]}
-            >
-              <EventIcon id="s_sleigh" size={24} />
-              <Text style={styles.eventPillText}>雪橇大升级</Text>
-              <View style={[styles.evBadge, { backgroundColor: '#0284C7' }]}>
-                <Text style={styles.evBadgeText}>{eventTokens}</Text>
-              </View>
-            </Pressable>
-
-            <Pressable
-              onPress={() => setPassOpen(true)}
-              style={({ pressed }) => [styles.eventPill, styles.eventPillPass, pressed && styles.evPressed]}
-            >
-              <EventIcon id="s_cat_vip" size={22} />
-              <Text style={styles.eventPillText}>进度回馈</Text>
-            </Pressable>
-          </View>
-
           <OrdersStrip
             board={board}
             orders={orders}
             goalCoins={goalCoins}
             goalTarget={goalTarget}
             goalStage={goalStage}
+            eventEnergy={eventEnergy}
+            eventTokens={eventTokens}
             onDeliverOrder={deliverOrder}
+            onOpenAdventure={() => setAdventureOpen(true)}
+            onOpenSleigh={() => setSleighOpen(true)}
+            onOpenPass={() => setPassOpen(true)}
           />
 
-          <View style={styles.boardZone}>
+          <View
+            style={styles.boardZone}
+            onLayout={(e) => {
+              const h = e.nativeEvent.layout.height;
+              if (Math.abs(h - boardAreaHeight) > 2) setBoardAreaHeight(h);
+            }}
+          >
             <MergeBoard
               board={board}
               orders={orders}
               selectedIndex={selectedIndex}
               boosterX2={boosterX2}
               boardWidth={boardWidth}
+              boardHeight={targetBoardHeight}
               lastEventId={lastEvent?.id}
               lastEventKind={lastEvent?.kind}
               lastEventIndex={lastEvent?.index}
@@ -309,56 +285,6 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-  },
-  eventBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 8,
-    paddingBottom: 2,
-    gap: 5,
-  },
-  eventPill: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
-    paddingVertical: 3,
-    paddingHorizontal: 6,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    borderColor: '#FFFFFF',
-  },
-  eventPillSnow: {
-    backgroundColor: 'rgba(14, 165, 233, 0.88)',
-  },
-  eventPillSleigh: {
-    backgroundColor: 'rgba(225, 29, 72, 0.90)',
-  },
-  eventPillPass: {
-    flex: 0.88,
-    backgroundColor: 'rgba(22, 163, 74, 0.92)',
-  },
-  eventPillText: {
-    color: '#FFFFFF',
-    fontSize: 10.5,
-    fontWeight: '900',
-  },
-  evBadge: {
-    backgroundColor: '#EC4899',
-    borderRadius: 8,
-    paddingHorizontal: 4,
-    paddingVertical: 0.5,
-    borderWidth: 1,
-    borderColor: '#FFFFFF',
-  },
-  evBadgeText: {
-    color: '#FFFFFF',
-    fontSize: 9,
-    fontWeight: '900',
-  },
-  evPressed: {
-    transform: [{ scale: 0.95 }],
+    paddingVertical: 1,
   },
 });

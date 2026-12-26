@@ -25,6 +25,7 @@ interface MergeBoardProps {
   selectedIndex: number | null;
   boosterX2: boolean;
   boardWidth: number;
+  boardHeight?: number;
   lastEventId?: string;
   lastEventKind?: string;
   lastEventIndex?: number;
@@ -34,15 +35,17 @@ interface MergeBoardProps {
 
 const BoardTileContent: React.FC<{
   cell: BoardCell;
-  size: number;
+  cellW: number;
+  cellH: number;
   boosterX2: boolean;
   isMatchedByOrder: boolean;
   isHinted: boolean;
   pulseKey?: string;
   nowMs: number;
-}> = ({ cell, size, boosterX2, isMatchedByOrder, isHinted, pulseKey, nowMs }) => {
+}> = React.memo(({ cell, cellW, cellH, boosterX2, isMatchedByOrder, isHinted, pulseKey, nowMs }) => {
   const def = ITEMS[cell.itemId];
   const scale = useSharedValue(1);
+  const iconSize = Math.min(cellW, cellH) * 0.9;
 
   useEffect(() => {
     if (pulseKey) {
@@ -77,12 +80,12 @@ const BoardTileContent: React.FC<{
     Boolean(def?.maxLevel && def.level >= def.maxLevel && !def.isGenerator && def.category !== 'coin' && def.category !== 'gem');
 
   return (
-    <Animated.View style={[styles.tileInner, { width: size, height: size }, animStyle]}>
+    <Animated.View style={[styles.tileInner, { width: cellW, height: cellH }, animStyle]}>
       {isHinted && !cell.locked ? <View style={styles.hintGlow} /> : null}
       <Image
         source={ITEM_IMAGES[cell.itemId]}
         style={[
-          { width: size * 0.88, height: size * 0.88 },
+          { width: iconSize, height: iconSize },
           cell.locked && styles.lockedImg,
         ]}
         resizeMode="contain"
@@ -136,7 +139,7 @@ const BoardTileContent: React.FC<{
       ) : null}
     </Animated.View>
   );
-};
+});
 
 export const MergeBoard: React.FC<MergeBoardProps> = ({
   board,
@@ -144,16 +147,22 @@ export const MergeBoard: React.FC<MergeBoardProps> = ({
   selectedIndex,
   boosterX2,
   boardWidth,
+  boardHeight: propBoardHeight,
   lastEventId,
   lastEventKind,
   lastEventIndex,
   onTapCell,
   onDropCell,
 }) => {
-  const framePadding = 6;
+  const framePadding = 3;
   const innerWidth = Math.max(210, boardWidth - framePadding * 2);
-  const cellSize = innerWidth / BOARD_COLS;
-  const boardHeight = cellSize * BOARD_ROWS;
+  const cellW = innerWidth / BOARD_COLS;
+  const naturalHeight = cellW * BOARD_ROWS;
+  const innerHeight = propBoardHeight
+    ? Math.max(naturalHeight, Math.min(propBoardHeight - framePadding * 2, naturalHeight * 1.18))
+    : naturalHeight;
+  const cellH = innerHeight / BOARD_ROWS;
+  const dragIconSize = Math.min(cellW, cellH) * 0.96;
 
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
@@ -179,8 +188,8 @@ export const MergeBoard: React.FC<MergeBoardProps> = ({
 
   const computeIndex = (x: number, y: number) => {
     'worklet';
-    const col = Math.floor(x / cellSize);
-    const row = Math.floor(y / cellSize);
+    const col = Math.floor(x / cellW);
+    const row = Math.floor(y / cellH);
     if (col < 0 || col >= BOARD_COLS || row < 0 || row >= BOARD_ROWS) return -1;
     return row * BOARD_COLS + col;
   };
@@ -259,8 +268,8 @@ export const MergeBoard: React.FC<MergeBoardProps> = ({
   const floatingStyle = useAnimatedStyle(() => ({
     opacity: dragActive.value,
     transform: [
-      { translateX: dragX.value - cellSize / 2 },
-      { translateY: dragY.value - cellSize / 2 },
+      { translateX: dragX.value - cellW / 2 },
+      { translateY: dragY.value - cellH / 2 },
       { scale: 1.18 },
     ],
   }));
@@ -283,7 +292,7 @@ export const MergeBoard: React.FC<MergeBoardProps> = ({
             styles.grid,
             {
               width: innerWidth,
-              height: boardHeight,
+              height: innerHeight,
             },
           ]}
         >
@@ -307,10 +316,10 @@ export const MergeBoard: React.FC<MergeBoardProps> = ({
                 style={[
                   styles.cell,
                   {
-                    width: cellSize,
-                    height: cellSize,
-                    left: col * cellSize,
-                    top: row * cellSize,
+                    width: cellW,
+                    height: cellH,
+                    left: col * cellW,
+                    top: row * cellH,
                     backgroundColor: isLight ? '#A8CDF6' : '#8EB7E9',
                   },
                   isSelected && styles.selectedCell,
@@ -320,7 +329,8 @@ export const MergeBoard: React.FC<MergeBoardProps> = ({
                 {cell && !isDragSource ? (
                   <BoardTileContent
                     cell={cell}
-                    size={cellSize}
+                    cellW={cellW}
+                    cellH={cellH}
                     boosterX2={boosterX2}
                     isMatchedByOrder={matchedIndices.has(idx)}
                     isHinted={hintSet.has(idx)}
@@ -335,16 +345,17 @@ export const MergeBoard: React.FC<MergeBoardProps> = ({
           {/* UI-thread floating drag preview */}
           <Animated.View
             pointerEvents="none"
+            renderToHardwareTextureAndroid
             style={[
               styles.floatingItem,
-              { width: cellSize, height: cellSize },
+              { width: cellW, height: cellH },
               floatingStyle,
             ]}
           >
             {draggedCell ? (
               <Image
                 source={ITEM_IMAGES[draggedCell.itemId]}
-                style={{ width: cellSize * 0.94, height: cellSize * 0.94 }}
+                style={{ width: dragIconSize, height: dragIconSize }}
                 resizeMode="contain"
               />
             ) : null}
@@ -357,15 +368,15 @@ export const MergeBoard: React.FC<MergeBoardProps> = ({
 
 const styles = StyleSheet.create({
   outerFrame: {
-    borderRadius: 16,
+    borderRadius: 12,
     backgroundColor: '#D6A46E',
-    borderWidth: 2.5,
+    borderWidth: 2,
     borderColor: '#FFF0C9',
     alignSelf: 'center',
     ...Platform.select({
-      ios: { shadowColor: '#4A2B0D', shadowOpacity: 0.3, shadowRadius: 8, shadowOffset: { width: 0, height: 4 } },
-      android: { elevation: 6 },
-      web: { boxShadow: '0 4px 14px rgba(74,43,13,0.28)' },
+      ios: { shadowColor: '#4A2B0D', shadowOpacity: 0.28, shadowRadius: 6, shadowOffset: { width: 0, height: 3 } },
+      android: { elevation: 5 },
+      web: { boxShadow: '0 3px 10px rgba(74,43,13,0.25)' },
     }),
   },
   grid: {
