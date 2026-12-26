@@ -27,4 +27,5 @@ npm test           # 运行全部单元测试
 - **固定运行环境**：`ubuntu-24.04` + Node 20 + Temurin JDK 17 + `gradle/actions/setup-gradle@v5`；
 - **Gradle 构建调优**：`4GB` 堆内存、并行构建、本地 build cache、关闭 release PNG crunching 与 `lintVitalRelease`、自动将 Gradle 分发包从 `-all.zip` 切换为 `-bin.zip`；
 - **缓存预热机制**：依赖或配置变更推入 `main` 时，`warm-android-cache.yml` 自动预热 Gradle 缓存，供后续 `v*` 标签发版直接命中；
-- **免解压直装 Release**：`release.yml` 直接将 `.apk` 和 `.apk.sha256` 发布为 GitHub Release 资产（若配置了 `ANDROID_KEYSTORE_BASE64` / `ANDROID_KEYSTORE_PASSWORD` / `ANDROID_KEY_ALIAS` Secrets 则自动正式签名，未配置时也会输出可安装的测试签名 APK）。
+- **免解压直装 Release**：`release.yml` 直接将 `.apk` 和 `.apk.sha256` 发布为 GitHub Release 资产（若配置了 `ANDROID_KEYSTORE_BASE64` / `ANDROID_KEYSTORE_PASSWORD` / `ANDROID_KEY_ALIAS` Secrets 则自动正式签名，未配置时也会输出可安装的测试签名 APK）；
+- **应用内更新与国内加速**：内置 `expo-file-system` + `expo-intent-launcher` 更新模块（位于设置弹窗内），Android 端打开设置自动检测最新正式 Release，按 `APK-Mirror` → `gh-proxy.com` → GitHub 直连顺序回退下载、校验文件大小后拉起系统安装器。

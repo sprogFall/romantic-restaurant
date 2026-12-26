@@ -26,6 +26,8 @@ module.exports = {
     android: {
       package: 'com.romanticharbor.merge',
       versionCode: Number(process.env.ANDROID_VERSION_CODE || 1),
+      // 应用内更新拉起系统安装器所需权限
+      permissions: ['REQUEST_INSTALL_PACKAGES'],
       adaptiveIcon: {
         foregroundImage: './assets/adaptive-icon.png',
         backgroundColor: BRAND_COLOR,

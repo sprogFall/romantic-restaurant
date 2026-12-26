@@ -10,6 +10,29 @@ jest.mock('expo-haptics', () => ({
   NotificationFeedbackType: { Success: 'Success', Warning: 'Warning', Error: 'Error' },
 }));
 
+jest.mock('expo-constants', () => ({
+  expoConfig: {
+    version: '0.1.0',
+    android: { package: 'com.romanticharbor.merge' },
+  },
+}));
+
+jest.mock('expo-file-system', () => ({
+  documentDirectory: 'file:///mock-docs/',
+  getInfoAsync: jest.fn(async () => ({ exists: true, size: 1024 })),
+  makeDirectoryAsync: jest.fn(async () => undefined),
+  readDirectoryAsync: jest.fn(async () => []),
+  deleteAsync: jest.fn(async () => undefined),
+  getContentUriAsync: jest.fn(async (uri: string) => `content://mock/${uri}`),
+  createDownloadResumable: jest.fn(() => ({
+    downloadAsync: jest.fn(async () => ({ uri: 'file:///mock-docs/updates/app.apk', status: 200 })),
+  })),
+}));
+
+jest.mock('expo-intent-launcher', () => ({
+  startActivityAsync: jest.fn(async () => undefined),
+}));
+
 jest.mock('expo-av', () => ({
   Audio: {
     setAudioModeAsync: jest.fn(async () => undefined),

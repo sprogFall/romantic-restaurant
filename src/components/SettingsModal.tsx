@@ -11,6 +11,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { UI_IMAGES } from '../game/assets';
 import { getEnergyRefillGemCost } from '../game/engine';
+import { UpdateCard } from './UpdateCard';
 
 interface SettingsModalProps {
   visible: boolean;
@@ -114,6 +115,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <Text style={styles.toggleLabel}>触觉震动</Text>
               <Switch value={hapticsEnabled} onValueChange={onToggleHaptics} />
             </View>
+
+            <UpdateCard />
 
             <Pressable
               onPress={() => {
