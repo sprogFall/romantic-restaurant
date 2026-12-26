@@ -10,6 +10,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { LinearGradient } from 'expo-linear-gradient';
 import {
   SLEIGH_CHAIN_ORDER,
@@ -51,7 +52,8 @@ export const SleighUpgradeModal: React.FC<SleighUpgradeModalProps> = ({ visible,
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <LinearGradient colors={['#155E75', '#1E7B57', '#0F4C5C']} style={styles.root}>
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <LinearGradient colors={['#155E75', '#1E7B57', '#0F4C5C']} style={styles.root}>
         <View style={[styles.shell, { width: shellWidth }]}>
           {/* Festive Header Ribbon matching Image #3 */}
           <View style={styles.header}>
@@ -146,7 +148,8 @@ export const SleighUpgradeModal: React.FC<SleighUpgradeModalProps> = ({ visible,
         </View>
 
         <ProgressPassModal visible={passOpen} onClose={() => setPassOpen(false)} />
-      </LinearGradient>
+        </LinearGradient>
+      </GestureHandlerRootView>
     </Modal>
   );
 };

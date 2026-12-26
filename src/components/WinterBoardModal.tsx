@@ -10,6 +10,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SNOWY_MAP_IMAGE } from '../game/eventAssets';
 import {
   MAX_EVENT_ENERGY,
@@ -43,11 +44,12 @@ export const WinterBoardModal: React.FC<WinterBoardModalProps> = ({ visible, onC
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <ImageBackground
-        source={SNOWY_MAP_IMAGE}
-        style={styles.dimRoot}
-        imageStyle={{ opacity: 0.35 }}
-      >
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <ImageBackground
+          source={SNOWY_MAP_IMAGE}
+          style={styles.dimRoot}
+          imageStyle={{ opacity: 0.35 }}
+        >
         {/* Top bar matching Image #2 */}
         <View style={[styles.topBar, { width: shellWidth }]}>
           <View style={styles.energyPill}>
@@ -122,7 +124,8 @@ export const WinterBoardModal: React.FC<WinterBoardModalProps> = ({ visible, onC
           {/* Snow frosting bottom rim */}
           <View style={styles.snowLedge} />
         </View>
-      </ImageBackground>
+        </ImageBackground>
+      </GestureHandlerRootView>
     </Modal>
   );
 };

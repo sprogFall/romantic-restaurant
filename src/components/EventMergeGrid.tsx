@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
@@ -126,6 +126,13 @@ export const EventMergeGrid: React.FC<EventMergeGridProps> = ({
     return r * cols + c;
   };
 
+  const startDrag = (idx: number) => {
+    const cell = board[idx];
+    if (!cell || cell.locked) return;
+    setDragIndex(idx);
+    setHoverIndex(idx);
+  };
+
   const finishDrag = (from: number, to: number) => {
     setDragIndex(null);
     setHoverIndex(null);
@@ -142,8 +149,7 @@ export const EventMergeGrid: React.FC<EventMergeGridProps> = ({
       dragX.value = e.x;
       dragY.value = e.y;
       dragActive.value = 1;
-      runOnJS(setDragIndex)(idx);
-      runOnJS(setHoverIndex)(idx);
+      runOnJS(startDrag)(idx);
     })
     .onUpdate((e) => {
       if (fromRef.value < 0) return;
@@ -162,6 +168,14 @@ export const EventMergeGrid: React.FC<EventMergeGridProps> = ({
       hoverRef.value = -1;
       dragActive.value = 0;
       runOnJS(finishDrag)(from, to);
+    })
+    .onFinalize(() => {
+      if (dragActive.value === 1) {
+        dragActive.value = 0;
+        fromRef.value = -1;
+        hoverRef.value = -1;
+        runOnJS(finishDrag)(-1, -1);
+      }
     });
 
   const tap = Gesture.Tap().onEnd((e) => {
@@ -235,6 +249,7 @@ export const EventMergeGrid: React.FC<EventMergeGridProps> = ({
 
         <Animated.View
           pointerEvents="none"
+          renderToHardwareTextureAndroid
           style={[styles.floating, { width: cellSize, height: cellSize }, floatingStyle]}
         >
           {dragged ? <EventIcon id={dragged.itemId} size={cellSize * 0.92} /> : null}
@@ -249,6 +264,12 @@ const styles = StyleSheet.create({
     position: 'relative',
     borderRadius: 10,
     overflow: 'hidden',
+    ...Platform.select({
+      web: {
+        touchAction: 'none',
+        userSelect: 'none',
+      } as object,
+    }),
   },
   cell: {
     position: 'absolute',
