@@ -3,9 +3,11 @@ import { Image, Platform, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
+  Easing,
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
+  withRepeat,
   withSequence,
   withSpring,
   withTiming,
@@ -33,6 +35,64 @@ interface MergeBoardProps {
   onDropCell: (fromIndex: number, toIndex: number) => void;
 }
 
+/**
+ * Animated 4-corner breathing selection brackets matching classic merge games.
+ * Snaps inward on selection, then gently breathes on the UI thread.
+ */
+const SelectionBrackets: React.FC<{ width: number; height: number }> = React.memo(({ width, height }) => {
+  const bracketScale = useSharedValue(1.24);
+  const glowOpacity = useSharedValue(0.32);
+
+  useEffect(() => {
+    bracketScale.value = withSequence(
+      withTiming(0.95, { duration: 120, easing: Easing.out(Easing.cubic) }),
+      withRepeat(
+        withSequence(
+          withTiming(1.04, { duration: 650, easing: Easing.inOut(Easing.ease) }),
+          withTiming(0.93, { duration: 650, easing: Easing.inOut(Easing.ease) })
+        ),
+        -1,
+        true
+      )
+    );
+    glowOpacity.value = withRepeat(
+      withSequence(
+        withTiming(0.62, { duration: 650, easing: Easing.inOut(Easing.ease) }),
+        withTiming(0.24, { duration: 650, easing: Easing.inOut(Easing.ease) })
+      ),
+      -1,
+      true
+    );
+  }, [bracketScale, glowOpacity]);
+
+  const animStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: bracketScale.value }],
+  }));
+
+  const glowStyle = useAnimatedStyle(() => ({
+    opacity: glowOpacity.value,
+  }));
+
+  const arm = Math.max(10, Math.round(Math.min(width, height) * 0.25));
+  const thickness = 3.5;
+
+  return (
+    <View style={styles.bracketContainer} pointerEvents="none">
+      <Animated.View style={[styles.selectionGlow, glowStyle]} />
+      <Animated.View style={[StyleSheet.absoluteFillObject, animStyle]}>
+        {/* Top-left corner */}
+        <View style={[styles.corner, styles.cornerTL, { width: arm, height: arm, borderTopWidth: thickness, borderLeftWidth: thickness }]} />
+        {/* Top-right corner */}
+        <View style={[styles.corner, styles.cornerTR, { width: arm, height: arm, borderTopWidth: thickness, borderRightWidth: thickness }]} />
+        {/* Bottom-left corner */}
+        <View style={[styles.corner, styles.cornerBL, { width: arm, height: arm, borderBottomWidth: thickness, borderLeftWidth: thickness }]} />
+        {/* Bottom-right corner */}
+        <View style={[styles.corner, styles.cornerBR, { width: arm, height: arm, borderBottomWidth: thickness, borderRightWidth: thickness }]} />
+      </Animated.View>
+    </View>
+  );
+});
+
 const BoardTileContent: React.FC<{
   cell: BoardCell;
   cellW: number;
@@ -40,12 +100,25 @@ const BoardTileContent: React.FC<{
   boosterX2: boolean;
   isMatchedByOrder: boolean;
   isHinted: boolean;
+  isSelected: boolean;
   pulseKey?: string;
   nowMs: number;
-}> = React.memo(({ cell, cellW, cellH, boosterX2, isMatchedByOrder, isHinted, pulseKey, nowMs }) => {
+}> = React.memo(({ cell, cellW, cellH, boosterX2, isMatchedByOrder, isHinted, isSelected, pulseKey, nowMs }) => {
   const def = ITEMS[cell.itemId];
   const scale = useSharedValue(1);
   const iconSize = Math.min(cellW, cellH) * 0.9;
+
+  useEffect(() => {
+    if (isSelected) {
+      scale.value = withSequence(
+        withTiming(0.92, { duration: 60 }),
+        withSpring(1.11, { damping: 9, stiffness: 280 }),
+        withSpring(1.04, { damping: 14, stiffness: 220 })
+      );
+    } else {
+      scale.value = withSpring(1, { damping: 15, stiffness: 240 });
+    }
+  }, [isSelected, scale]);
 
   useEffect(() => {
     if (pulseKey) {
@@ -326,6 +399,7 @@ export const MergeBoard: React.FC<MergeBoardProps> = ({
                   isHover && (hoverCanMerge ? styles.hoverMergeCell : styles.hoverSwapCell),
                 ]}
               >
+                {isSelected ? <SelectionBrackets width={cellW} height={cellH} /> : null}
                 {cell && !isDragSource ? (
                   <BoardTileContent
                     cell={cell}
@@ -334,6 +408,7 @@ export const MergeBoard: React.FC<MergeBoardProps> = ({
                     boosterX2={boosterX2}
                     isMatchedByOrder={matchedIndices.has(idx)}
                     isHinted={hintSet.has(idx)}
+                    isSelected={isSelected}
                     pulseKey={pulseKey}
                     nowMs={nowMs}
                   />
@@ -399,10 +474,49 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.18)',
   },
   selectedCell: {
-    borderWidth: 2.5,
+    zIndex: 6,
+  },
+  bracketContainer: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 8,
+  },
+  selectionGlow: {
+    position: 'absolute',
+    top: 3,
+    left: 3,
+    right: 3,
+    bottom: 3,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255, 250, 195, 0.52)',
+  },
+  corner: {
+    position: 'absolute',
     borderColor: '#FFFBEB',
-    zIndex: 4,
-    backgroundColor: '#B8DCFF',
+    ...Platform.select({
+      ios: { shadowColor: '#F59E0B', shadowOpacity: 0.85, shadowRadius: 4, shadowOffset: { width: 0, height: 0 } },
+      android: { elevation: 4 },
+      web: { filter: 'drop-shadow(0 0 3px rgba(245, 158, 11, 0.85))' } as object,
+    }),
+  },
+  cornerTL: {
+    top: 2,
+    left: 2,
+    borderTopLeftRadius: 7,
+  },
+  cornerTR: {
+    top: 2,
+    right: 2,
+    borderTopRightRadius: 7,
+  },
+  cornerBL: {
+    bottom: 2,
+    left: 2,
+    borderBottomLeftRadius: 7,
+  },
+  cornerBR: {
+    bottom: 2,
+    right: 2,
+    borderBottomRightRadius: 7,
   },
   hoverMergeCell: {
     borderWidth: 2.8,
