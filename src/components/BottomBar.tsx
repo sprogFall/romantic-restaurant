@@ -20,6 +20,7 @@ interface BottomBarProps {
   canAffordRenovation: boolean;
   onOpenStorage: () => void;
   onOpenRenovation: () => void;
+  onInspectItem: (itemId: string) => void;
   onSell: () => void;
   onCollect: () => void;
   onStash: () => void;
@@ -33,6 +34,7 @@ export const BottomBar: React.FC<BottomBarProps> = ({
   canAffordRenovation,
   onOpenStorage,
   onOpenRenovation,
+  onInspectItem,
   onSell,
   onCollect,
   onStash,
@@ -66,7 +68,9 @@ export const BottomBar: React.FC<BottomBarProps> = ({
       <View style={styles.infoCard}>
         {selectedCell && def ? (
           <View style={styles.selectedRow}>
-            <Image source={ITEM_IMAGES[selectedCell.itemId]} style={styles.infoThumb} resizeMode="contain" />
+            <Pressable onPress={() => onInspectItem(selectedCell.itemId)} style={styles.thumbBtn}>
+              <Image source={ITEM_IMAGES[selectedCell.itemId]} style={styles.infoThumb} resizeMode="contain" />
+            </Pressable>
             <View style={styles.infoTextWrap}>
               <View style={styles.titleRow}>
                 <Text style={styles.infoTitle} numberOfLines={1}>
@@ -213,6 +217,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+  },
+  thumbBtn: {
+    borderRadius: 10,
   },
   infoThumb: {
     width: 38,

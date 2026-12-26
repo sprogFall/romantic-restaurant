@@ -7,6 +7,9 @@ import {
   findNearestEmptyIndex,
   formatCountdown,
   fulfillOrderOnBoard,
+  getChainItems,
+  getGeneratorForItem,
+  getGuideHighlightIndices,
   getOrderMatchedIndices,
   resolveBoardDrop,
   rollDropItem,
@@ -136,5 +139,26 @@ describe('merge engine', () => {
     board[12] = createCell('shell_2');
     expect(findMergeablePair(board)).toEqual([4, 12]);
     expect(formatCountdown(95)).toBe('01:35');
+  });
+
+  it('builds item upgrade chain, resolves generator, and computes highlight indices', () => {
+    const chain = getChainItems('coffee_4');
+    expect(chain.map((i) => i.id)).toEqual([
+      'coffee_1', 'coffee_2', 'coffee_3', 'coffee_4',
+      'coffee_5', 'coffee_6', 'coffee_7', 'coffee_8',
+    ]);
+    expect(getGeneratorForItem('coffee_4')).toBe('gen_coffee');
+    expect(getGeneratorForItem('bakery_7')).toBe('gen_bakery');
+    expect(getGeneratorForItem('beach_4')).toBe('gen_beach');
+
+    const board = emptyBoard();
+    board[0] = createCell('gen_coffee');
+    board[1] = createCell('coffee_2');
+    board[2] = createCell('coffee_6'); // above target level 4
+    board[3] = createCell('coffee_3', true); // locked
+    board[4] = createCell('bakery_1'); // different chain
+
+    const highlighted = Array.from(getGuideHighlightIndices(board, 'coffee_4')).sort();
+    expect(highlighted).toEqual([0, 1]);
   });
 });

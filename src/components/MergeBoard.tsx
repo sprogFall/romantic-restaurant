@@ -25,6 +25,7 @@ interface MergeBoardProps {
   board: BoardSlot[];
   orders: CustomerOrder[];
   selectedIndex: number | null;
+  guideHighlightIndices?: Set<number>;
   boosterX2: boolean;
   boardWidth: number;
   boardHeight?: number;
@@ -214,10 +215,30 @@ const BoardTileContent: React.FC<{
   );
 });
 
+/** Pulsing cyan beacon ring shown on generator/chain items after closing ItemGuideModal */
+const GuideHighlightRing: React.FC = React.memo(() => {
+  const pulse = useSharedValue(0.35);
+  useEffect(() => {
+    pulse.value = withRepeat(
+      withSequence(
+        withTiming(1, { duration: 480, easing: Easing.inOut(Easing.ease) }),
+        withTiming(0.25, { duration: 480, easing: Easing.inOut(Easing.ease) })
+      ),
+      -1,
+      true
+    );
+  }, [pulse]);
+  const anim = useAnimatedStyle(() => ({ opacity: pulse.value }));
+  return (
+    <Animated.View style={[styles.guideRing, anim]} pointerEvents="none" />
+  );
+});
+
 export const MergeBoard: React.FC<MergeBoardProps> = ({
   board,
   orders,
   selectedIndex,
+  guideHighlightIndices,
   boosterX2,
   boardWidth,
   boardHeight: propBoardHeight,
@@ -399,6 +420,7 @@ export const MergeBoard: React.FC<MergeBoardProps> = ({
                   isHover && (hoverCanMerge ? styles.hoverMergeCell : styles.hoverSwapCell),
                 ]}
               >
+                {guideHighlightIndices?.has(idx) ? <GuideHighlightRing /> : null}
                 {isSelected ? <SelectionBrackets width={cellW} height={cellH} /> : null}
                 {cell && !isDragSource ? (
                   <BoardTileContent
@@ -472,6 +494,18 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: 0.5,
     borderColor: 'rgba(255,255,255,0.18)',
+  },
+  guideRing: {
+    position: 'absolute',
+    top: 1,
+    left: 1,
+    right: 1,
+    bottom: 1,
+    borderRadius: 10,
+    borderWidth: 3.5,
+    borderColor: '#38BDF8',
+    backgroundColor: 'rgba(56, 189, 248, 0.28)',
+    zIndex: 7,
   },
   selectedCell: {
     zIndex: 6,

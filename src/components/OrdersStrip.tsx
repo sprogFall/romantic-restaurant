@@ -25,6 +25,7 @@ interface OrdersStripProps {
   eventEnergy: number;
   eventTokens: number;
   onDeliverOrder: (orderId: string) => void;
+  onInspectItem: (itemId: string) => void;
   onOpenAdventure: () => void;
   onOpenSleigh: () => void;
   onOpenPass: () => void;
@@ -65,6 +66,7 @@ export const OrdersStrip: React.FC<OrdersStripProps> = React.memo(({
   eventEnergy,
   eventTokens,
   onDeliverOrder,
+  onInspectItem,
   onOpenAdventure,
   onOpenSleigh,
   onOpenPass,
@@ -167,7 +169,15 @@ export const OrdersStrip: React.FC<OrdersStripProps> = React.memo(({
                   {order.requirements.map((req) => {
                     const have = (counts[req.itemId] || 0) >= req.count;
                     return (
-                      <View key={`${order.id}_${req.itemId}`} style={styles.reqSlot}>
+                      <Pressable
+                        key={`${order.id}_${req.itemId}`}
+                        onPress={(e) => {
+                          e.stopPropagation();
+                          onInspectItem(req.itemId);
+                        }}
+                        style={({ pressed }) => [styles.reqSlot, pressed && styles.pressed]}
+                        accessibilityLabel={`查看${req.itemId}合成路径`}
+                      >
                         <Image
                           source={ITEM_IMAGES[req.itemId]}
                           style={styles.reqImg}
@@ -178,7 +188,7 @@ export const OrdersStrip: React.FC<OrdersStripProps> = React.memo(({
                             <Ionicons name="checkmark" size={9} color="#FFFFFF" />
                           </View>
                         ) : null}
-                      </View>
+                      </Pressable>
                     );
                   })}
                 </View>

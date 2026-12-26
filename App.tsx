@@ -12,6 +12,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { AdventureMapModal } from './src/components/AdventureMapModal';
 import { BottomBar } from './src/components/BottomBar';
 import { FeedbackBanner } from './src/components/FeedbackBanner';
+import { ItemGuideModal } from './src/components/ItemGuideModal';
 import { MergeBoard } from './src/components/MergeBoard';
 import { OrdersStrip } from './src/components/OrdersStrip';
 import { ProgressPassModal } from './src/components/ProgressPassModal';
@@ -22,6 +23,7 @@ import { StorageModal } from './src/components/StorageModal';
 import { TopHud } from './src/components/TopHud';
 import { SCENE_IMAGES } from './src/game/assets';
 import { RENOVATION_TASKS } from './src/game/catalog';
+import { getGuideHighlightIndices } from './src/game/engine';
 import { useEventStore } from './src/store/useEventStore';
 import { useGameStore } from './src/store/useGameStore';
 
@@ -33,6 +35,8 @@ function GameScreen() {
   const [adventureOpen, setAdventureOpen] = useState(false);
   const [sleighOpen, setSleighOpen] = useState(false);
   const [passOpen, setPassOpen] = useState(false);
+  const [guideItemId, setGuideItemId] = useState<string | null>(null);
+  const [guideTargetId, setGuideTargetId] = useState<string | null>(null);
 
   const eventTokens = useEventStore((s) => s.tokens);
   const eventEnergy = useEventStore((s) => s.eventEnergy);
@@ -99,6 +103,16 @@ function GameScreen() {
     return () => clearTimeout(t);
   }, [eventToast, clearEventToast]);
 
+  useEffect(() => {
+    if (!guideTargetId) return;
+    const t = setTimeout(() => setGuideTargetId(null), 6500);
+    return () => clearTimeout(t);
+  }, [guideTargetId]);
+
+  const guideHighlightIndices = guideTargetId
+    ? getGuideHighlightIndices(board, guideTargetId)
+    : undefined;
+
   // Maximize playable board edge-to-edge horizontally and stretch cleanly vertically
   const shellWidth = Math.min(width, 460);
   const boardWidth = Math.floor(shellWidth - 4);
@@ -146,6 +160,10 @@ function GameScreen() {
             eventEnergy={eventEnergy}
             eventTokens={eventTokens}
             onDeliverOrder={deliverOrder}
+            onInspectItem={(id) => {
+              setGuideTargetId(null);
+              setGuideItemId(id);
+            }}
             onOpenAdventure={() => setAdventureOpen(true)}
             onOpenSleigh={() => setSleighOpen(true)}
             onOpenPass={() => setPassOpen(true)}
@@ -162,14 +180,21 @@ function GameScreen() {
               board={board}
               orders={orders}
               selectedIndex={selectedIndex}
+              guideHighlightIndices={guideHighlightIndices}
               boosterX2={boosterX2}
               boardWidth={boardWidth}
               boardHeight={targetBoardHeight}
               lastEventId={lastEvent?.id}
               lastEventKind={lastEvent?.kind}
               lastEventIndex={lastEvent?.index}
-              onTapCell={tapCell}
-              onDropCell={dropCell}
+              onTapCell={(idx) => {
+                if (guideTargetId) setGuideTargetId(null);
+                tapCell(idx);
+              }}
+              onDropCell={(from, to) => {
+                if (guideTargetId) setGuideTargetId(null);
+                dropCell(from, to);
+              }}
             />
           </View>
 
@@ -180,6 +205,10 @@ function GameScreen() {
             canAffordRenovation={canAffordRenovation}
             onOpenStorage={() => setStorageOpen(true)}
             onOpenRenovation={() => setRenovationOpen(true)}
+            onInspectItem={(id) => {
+              setGuideTargetId(null);
+              setGuideItemId(id);
+            }}
             onSell={sellSelected}
             onCollect={collectSelected}
             onStash={stashSelectedToStorage}
@@ -248,6 +277,15 @@ function GameScreen() {
         <AdventureMapModal visible={adventureOpen} onClose={() => setAdventureOpen(false)} />
         <SleighUpgradeModal visible={sleighOpen} onClose={() => setSleighOpen(false)} />
         <ProgressPassModal visible={passOpen} onClose={() => setPassOpen(false)} />
+        <ItemGuideModal
+          visible={guideItemId !== null}
+          targetItemId={guideItemId}
+          board={board}
+          onCloseAndHighlight={(id) => {
+            setGuideItemId(null);
+            setGuideTargetId(id);
+          }}
+        />
       </ImageBackground>
     </View>
   );

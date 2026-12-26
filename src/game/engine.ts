@@ -417,4 +417,49 @@ export function formatCountdown(totalSeconds: number): string {
   return `${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
 }
 
+/** Return all items belonging to the same merge chain sorted by ascending level. */
+export function getChainItems(itemId: string): ItemDefinition[] {
+  const def = ITEMS[itemId];
+  if (!def) return [];
+  if (def.isGenerator) return [def];
+  return Object.values(ITEMS)
+    .filter((item) => item.category === def.category && !item.isGenerator)
+    .sort((a, b) => a.level - b.level);
+}
+
+/** Find the generator item ID that drops items for the given item's category. */
+export function getGeneratorForItem(itemId: string): string | null {
+  const def = ITEMS[itemId];
+  if (!def) return null;
+  if (def.isGenerator) return def.id;
+  if (def.category === 'coffee' || def.category === 'coin') return 'gen_coffee';
+  if (def.category === 'bakery') return 'gen_bakery';
+  if (def.category === 'beach' || def.category === 'shell' || def.category === 'gem') return 'gen_beach';
+  return null;
+}
+
+/**
+ * Returns board indices to highlight after closing the item upgrade guide:
+ * includes the source generator(s) and unlocked chain items at or below target level.
+ */
+export function getGuideHighlightIndices(board: BoardSlot[], targetItemId: string): Set<number> {
+  const target = ITEMS[targetItemId];
+  const result = new Set<number>();
+  if (!target) return result;
+  const genId = getGeneratorForItem(targetItemId);
+  for (let i = 0; i < board.length; i += 1) {
+    const cell = board[i];
+    if (!cell || cell.locked) continue;
+    if (genId && cell.itemId === genId) {
+      result.add(i);
+      continue;
+    }
+    const def = ITEMS[cell.itemId];
+    if (def && def.category === target.category && def.level <= target.level) {
+      result.add(i);
+    }
+  }
+  return result;
+}
+
 export { MAX_ENERGY, BOARD_COLS, BOARD_ROWS, BOARD_SIZE };
