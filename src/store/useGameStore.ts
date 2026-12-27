@@ -4,12 +4,14 @@ import { debouncedAsyncStorage } from './debouncedStorage';
 import {
   INITIAL_STORAGE_CAPACITY,
   ITEMS,
+  LEGACY_ITEM_MAP,
   MAX_ENERGY,
   RENOVATION_TASKS,
   createCell,
   createInitialBoard,
   nextInstanceId,
 } from '../game/catalog';
+import { useEventStore } from './useEventStore';
 import {
   applyXp,
   computeEnergyRegen,
@@ -24,7 +26,7 @@ import {
   rollDropItem,
 } from '../game/engine';
 import { playSfx, triggerHaptic } from '../game/feedback';
-import { FloatingFeedback, PersistedGameState } from '../game/types';
+import { BoardSlot, FloatingFeedback, PersistedGameState } from '../game/types';
 
 export interface TransientEvent {
   id: string;
@@ -69,7 +71,7 @@ export type GameStore = PersistedGameState & TransientState & GameActions;
 
 function createDefaultPersistedState(): PersistedGameState {
   return {
-    version: 2,
+    version: 3,
     board: createInitialBoard(),
     storage: [],
     storageCapacity: INITIAL_STORAGE_CAPACITY,
@@ -125,19 +127,44 @@ export const useGameStore = create<GameStore>()(
         const regen = computeEnergyRegen(s.energy, s.maxEnergy, s.energyUpdatedAt, now);
 
         let boardChanged = false;
-        const nextBoard = s.board.map((cell) => {
-          if (!cell || !cell.cooldownUntil) return cell;
+        let autoSpawnEvent: TransientEvent | null = null;
+        const nextBoard = [...s.board];
+        for (let i = 0; i < nextBoard.length; i += 1) {
+          const cell = nextBoard[i];
+          if (!cell || !cell.cooldownUntil) continue;
           if (now >= cell.cooldownUntil) {
             boardChanged = true;
             const def = ITEMS[cell.itemId];
-            return {
+            nextBoard[i] = {
               ...cell,
               cooldownUntil: undefined,
               charges: def?.maxCharges ?? 12,
             };
+            // Free-energy auto-drop trees (like Potted Orange Tree) automatically drop 1 fruit when cooldown finishes!
+            if (def?.autoDrop && !cell.locked) {
+              const emptyIdx = findNearestEmptyIndex(nextBoard, i);
+              if (emptyIdx >= 0) {
+                const dropId = rollDropItem(def, false);
+                if (dropId) {
+                  nextBoard[emptyIdx] = createCell(dropId, false);
+                  const rem = Math.max(0, (def.maxCharges ?? 4) - 1);
+                  nextBoard[i] = {
+                    ...nextBoard[i]!,
+                    charges: rem,
+                    cooldownUntil: rem <= 0 ? now + (def.cooldownSeconds ?? 40) * 1000 : undefined,
+                  };
+                  autoSpawnEvent = {
+                    id: nextInstanceId('ev'),
+                    kind: 'spawn',
+                    index: emptyIdx,
+                    fromIndex: i,
+                    itemId: dropId,
+                  };
+                }
+              }
+            }
           }
-          return cell;
-        });
+        }
 
         if (
           regen.gained > 0 ||
@@ -149,6 +176,7 @@ export const useGameStore = create<GameStore>()(
             energyUpdatedAt: regen.energyUpdatedAt,
             nextEnergySeconds: regen.nextTickInSeconds,
             board: boardChanged ? nextBoard : s.board,
+            ...(autoSpawnEvent ? { lastEvent: autoSpawnEvent } : {}),
           });
         }
       },
@@ -175,6 +203,11 @@ export const useGameStore = create<GameStore>()(
           const fb = makeFeedback(`🎁 开启宝箱 +${cGain}金 +${gGain}钻 +${eGain}体！`, 'gem');
           playSfx('renovate', s.soundEnabled);
           triggerHaptic('success', s.hapticsEnabled);
+          try {
+            useEventStore.getState().recordCarolProgress('chests', 1);
+          } catch {
+            // safe in isolated unit tests
+          }
           set({
             board: nextBoard,
             coins: s.coins + cGain,
@@ -223,8 +256,8 @@ export const useGameStore = create<GameStore>()(
             return;
           }
 
-          const energyCost = s.boosterX2 ? 2 : 1;
-          if (s.energy < energyCost) {
+          const energyCost = def.energyCost !== undefined ? def.energyCost : s.boosterX2 ? 2 : 1;
+          if (energyCost > 0 && s.energy < energyCost) {
             playSfx('error', s.soundEnabled);
             triggerHaptic('error', s.hapticsEnabled);
             set({
@@ -247,7 +280,7 @@ export const useGameStore = create<GameStore>()(
             return;
           }
 
-          const spawnedId = rollDropItem(def, s.boosterX2);
+          const spawnedId = rollDropItem(def, energyCost > 0 && s.boosterX2);
           if (!spawnedId) return;
 
           const nextBoard = [...s.board];
@@ -255,16 +288,21 @@ export const useGameStore = create<GameStore>()(
 
           const remainingCharges = Math.max(0, (cell.charges ?? def.maxCharges ?? 12) - 1);
           const cooledDown = remainingCharges <= 0;
-          nextBoard[index] = {
-            ...cell,
-            charges: cooledDown ? 0 : remainingCharges,
-            cooldownUntil: cooledDown
-              ? now + (def.cooldownSeconds ?? 45) * 1000
-              : undefined,
-          };
+          const vanished = cooledDown && Boolean(def.vanishesOnEmpty);
+          if (vanished) {
+            nextBoard[index] = null;
+          } else {
+            nextBoard[index] = {
+              ...cell,
+              charges: cooledDown ? 0 : remainingCharges,
+              cooldownUntil: cooledDown
+                ? now + (def.cooldownSeconds ?? 45) * 1000
+                : undefined,
+            };
+          }
 
           const prevFull = s.energy >= s.maxEnergy;
-          const nextEnergy = s.energy - energyCost;
+          const nextEnergy = energyCost > 0 ? s.energy - energyCost : s.energy;
 
           playSfx('pop', s.soundEnabled);
           triggerHaptic('tap', s.hapticsEnabled);
@@ -272,8 +310,11 @@ export const useGameStore = create<GameStore>()(
           set({
             board: nextBoard,
             energy: nextEnergy,
-            energyUpdatedAt: prevFull ? now : s.energyUpdatedAt,
-            selectedIndex: index,
+            energyUpdatedAt: energyCost > 0 && prevFull ? now : s.energyUpdatedAt,
+            selectedIndex: vanished ? null : index,
+            ...(vanished
+              ? { feedbacks: [...s.feedbacks.slice(-4), makeFeedback(`「${def.name}」已用完`, 'info')] }
+              : {}),
             lastEvent: {
               id: nextInstanceId('ev'),
               kind: 'spawn',
@@ -294,10 +335,41 @@ export const useGameStore = create<GameStore>()(
         const s = get();
         const outcome = resolveBoardDrop(s.board, fromIndex, toIndex);
         if (outcome.type === 'noop') {
+          if (outcome.reason === 'full') {
+            set({ feedbacks: [...s.feedbacks.slice(-4), makeFeedback('棋盘没有空位，无法拆分哦', 'info')] });
+          } else if (outcome.reason === 'cannot_split') {
+            set({ feedbacks: [...s.feedbacks.slice(-4), makeFeedback('只有 2 级及以上棋子可以拆分', 'info')] });
+          }
           if (fromIndex !== toIndex) {
             playSfx('error', s.soundEnabled);
           }
           return { merged: false };
+        }
+        if (outcome.type === 'split') {
+          const intoDef = ITEMS[outcome.splitIntoId];
+          playSfx('renovate', s.soundEnabled);
+          triggerHaptic('success', s.hapticsEnabled);
+          try {
+            useEventStore.getState().recordCarolProgress('scissors', 1);
+          } catch {
+            // safe in isolated tests
+          }
+          set({
+            board: outcome.board,
+            selectedIndex: outcome.targetIndex,
+            feedbacks: [
+              ...s.feedbacks.slice(-4),
+              makeFeedback(`✂️ 拆分出 2 个「${intoDef?.name ?? ''}」！`, 'info'),
+            ],
+            lastEvent: {
+              id: nextInstanceId('ev'),
+              kind: 'spawn',
+              index: outcome.spawnIndex,
+              fromIndex: outcome.targetIndex,
+              itemId: outcome.splitIntoId,
+            },
+          });
+          return { merged: true, targetIndex: outcome.targetIndex };
         }
         if (outcome.type === 'move' || outcome.type === 'swap') {
           triggerHaptic('tap', s.hapticsEnabled);
@@ -329,6 +401,11 @@ export const useGameStore = create<GameStore>()(
 
         playSfx('merge', s.soundEnabled);
         triggerHaptic(xpResult.leveledUp ? 'success' : 'merge', s.hapticsEnabled);
+        try {
+          useEventStore.getState().recordCarolProgress('merges', 1);
+        } catch {
+          // safe in isolated tests
+        }
 
         set({
           board: outcome.board,
@@ -374,6 +451,18 @@ export const useGameStore = create<GameStore>()(
         const fbs: FloatingFeedback[] = [
           makeFeedback(`订单完成 +${order.coinReward} 金币`, 'coin'),
         ];
+        // Award random side-event drops (tokens, eventEnergy, cookies, carolXp)
+        try {
+          const bonus = useEventStore.getState().grantOrderEventRewards(order.coinReward);
+          fbs.push(
+            makeFeedback(
+              `🎁 支线 +${bonus.tokens}投掷币 +${bonus.eventEnergy}探险体 +${bonus.carolXp}铃铛`,
+              'xp'
+            )
+          );
+        } catch {
+          // safe if event store not ready
+        }
 
         if (nextGoalCoins >= goalTarget) {
           goalCoins = nextGoalCoins - goalTarget;
@@ -626,11 +715,17 @@ export const useGameStore = create<GameStore>()(
       name: 'romantic-harbor-save-v1',
       storage: createJSONStorage(() => debouncedAsyncStorage),
       onRehydrateStorage: () => (state) => {
-        if (!state || state.version >= 2) return;
-        // Non-destructive v1 -> v2 upgrade: place new seafood/pet/orange generators + gift chest
-        const nextBoard = [...state.board];
-        const nextStorage = [...state.storage];
-        const welcomeItems = ['gen_seafood', 'gen_pet', 'gen_orange', 'gift_chest'];
+        if (!state || state.version >= 3) return;
+        // Non-destructive migration up to v3 (8 full chains + multi-level generators + scissors)
+        const mapCell = (cell: BoardSlot): BoardSlot => {
+          if (!cell) return null;
+          const mappedId = LEGACY_ITEM_MAP[cell.itemId] ?? cell.itemId;
+          if (!ITEMS[mappedId]) return cell;
+          return mappedId === cell.itemId ? cell : { ...cell, itemId: mappedId };
+        };
+        const nextBoard = state.board.map(mapCell);
+        const nextStorage = state.storage.map((c) => mapCell(c)!).filter(Boolean);
+        const welcomeItems = ['gen_seafood', 'seafood_tray', 'gen_shell', 'gen_orange', 'golden_scissors', 'gift_chest'];
         for (const itemId of welcomeItems) {
           const alreadyHas =
             nextBoard.some((c) => c?.itemId === itemId) ||
@@ -643,10 +738,21 @@ export const useGameStore = create<GameStore>()(
             nextStorage.push(createCell(itemId, false));
           }
         }
+        // Refresh orders containing removed legacy IDs
+        const nextOrders = state.orders.map((o) => ({
+          ...o,
+          requirements: o.requirements.map((req) => ({
+            ...req,
+            itemId: ITEMS[LEGACY_ITEM_MAP[req.itemId] ?? req.itemId]
+              ? (LEGACY_ITEM_MAP[req.itemId] ?? req.itemId)
+              : 'coffee_4',
+          })),
+        }));
         useGameStore.setState({
-          version: 2,
+          version: 3,
           board: nextBoard,
           storage: nextStorage,
+          orders: nextOrders,
         });
       },
       partialize: (state): PersistedGameState => ({

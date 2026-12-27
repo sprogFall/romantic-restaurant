@@ -32,7 +32,7 @@ export function isValidIndex(index: number): boolean {
 }
 
 /**
- * Find the nearest empty cell around `originIndex` (BFS / Manhattan + Euclidean tiebreak).
+ * Find the nearest empty cell around `originIndex` (Euclidean distance tiebreak).
  * Returns -1 when the board is completely full.
  */
 export function findNearestEmptyIndex(board: BoardSlot[], originIndex: number): number {
@@ -180,9 +180,17 @@ export function fulfillOrderOnBoard(
 }
 
 export type DropOutcome =
-  | { type: 'noop'; board: BoardSlot[] }
+  | { type: 'noop'; board: BoardSlot[]; reason?: string }
   | { type: 'move'; board: BoardSlot[] }
   | { type: 'swap'; board: BoardSlot[] }
+  | {
+      type: 'split';
+      board: BoardSlot[];
+      splitFromId: string;
+      splitIntoId: string;
+      targetIndex: number;
+      spawnIndex: number;
+    }
   | {
       type: 'merge';
       board: BoardSlot[];
@@ -215,20 +223,50 @@ export function resolveBoardDrop(
     return { type: 'move', board: next };
   }
 
+  const srcDef = ITEMS[source.itemId];
+  const tgtDef = ITEMS[target.itemId];
+
+  // Golden scissors split tool: splits any unlocked level>=2 item (with prevId) into 2x prevId!
+  if (srcDef?.isTool && source.itemId === 'golden_scissors') {
+    if (target.locked) {
+      return { type: 'noop', board, reason: 'locked' };
+    }
+    if (!tgtDef?.prevId) {
+      return { type: 'noop', board, reason: 'cannot_split' };
+    }
+    const candidateBoard = [...next];
+    candidateBoard[fromIndex] = null;
+    const spawnIdx = findNearestEmptyIndex(candidateBoard, toIndex);
+    if (spawnIdx < 0) {
+      return { type: 'noop', board, reason: 'full' };
+    }
+    const splitCellA: BoardCell = { ...createCell(tgtDef.prevId, false), spawnedAt: now };
+    const splitCellB: BoardCell = { ...createCell(tgtDef.prevId, false), spawnedAt: now };
+    candidateBoard[toIndex] = splitCellA;
+    candidateBoard[spawnIdx] = splitCellB;
+    return {
+      type: 'split',
+      board: candidateBoard,
+      splitFromId: target.itemId,
+      splitIntoId: tgtDef.prevId,
+      targetIndex: toIndex,
+      spawnIndex: spawnIdx,
+    };
+  }
+
   // Merge check: same itemId & has nextId
-  const def = ITEMS[source.itemId];
-  if (target.itemId === source.itemId && def?.nextId) {
+  if (target.itemId === source.itemId && srcDef?.nextId) {
     const merged: BoardCell = {
-      ...createCell(def.nextId, false),
+      ...createCell(srcDef.nextId, false),
       spawnedAt: now,
     };
     next[toIndex] = merged;
     next[fromIndex] = null;
-    const xpGain = Math.max(1, (def.level || 1) * 2);
+    const xpGain = Math.max(1, (srcDef.level || 1) * 2);
     return {
       type: 'merge',
       board: next,
-      newItemId: def.nextId,
+      newItemId: srcDef.nextId,
       unlocked: Boolean(target.locked),
       xpGain,
       targetIndex: toIndex,
@@ -296,24 +334,32 @@ const ORDER_POOL: Array<{
   coinValue: number;
   xpValue: number;
 }> = [
-  { itemId: 'coffee_3', minLevel: 1, coinValue: 18, xpValue: 4 },
-  { itemId: 'coffee_4', minLevel: 1, coinValue: 32, xpValue: 6 },
-  { itemId: 'coffee_5', minLevel: 2, coinValue: 50, xpValue: 8 },
-  { itemId: 'coffee_6', minLevel: 2, coinValue: 78, xpValue: 12 },
-  { itemId: 'bakery_3', minLevel: 1, coinValue: 16, xpValue: 4 },
-  { itemId: 'bakery_4', minLevel: 1, coinValue: 30, xpValue: 6 },
-  { itemId: 'bakery_5', minLevel: 2, coinValue: 48, xpValue: 8 },
-  { itemId: 'bakery_6', minLevel: 2, coinValue: 72, xpValue: 11 },
-  { itemId: 'bakery_7', minLevel: 3, coinValue: 105, xpValue: 15 },
-  { itemId: 'beach_2', minLevel: 1, coinValue: 26, xpValue: 5 },
-  { itemId: 'beach_3', minLevel: 2, coinValue: 45, xpValue: 8 },
-  { itemId: 'beach_4', minLevel: 2, coinValue: 68, xpValue: 10 },
-  { itemId: 'shell_2', minLevel: 1, coinValue: 22, xpValue: 5 },
-  { itemId: 'shell_3', minLevel: 2, coinValue: 42, xpValue: 8 },
-  { itemId: 'seafood_2', minLevel: 1, coinValue: 28, xpValue: 5 },
-  { itemId: 'seafood_3', minLevel: 1, coinValue: 52, xpValue: 9 },
-  { itemId: 'seafood_4', minLevel: 2, coinValue: 82, xpValue: 13 },
-  { itemId: 'pet_2', minLevel: 1, coinValue: 32, xpValue: 6 },
+  { itemId: 'coffee_4', minLevel: 1, coinValue: 20, xpValue: 4 },
+  { itemId: 'coffee_6', minLevel: 1, coinValue: 34, xpValue: 6 },
+  { itemId: 'coffee_8', minLevel: 2, coinValue: 54, xpValue: 9 },
+  { itemId: 'coffee_10', minLevel: 3, coinValue: 84, xpValue: 13 },
+  { itemId: 'bakery_4', minLevel: 1, coinValue: 18, xpValue: 4 },
+  { itemId: 'bakery_6', minLevel: 1, coinValue: 32, xpValue: 6 },
+  { itemId: 'bakery_8', minLevel: 2, coinValue: 52, xpValue: 9 },
+  { itemId: 'bakery_11', minLevel: 3, coinValue: 88, xpValue: 14 },
+  { itemId: 'potato_3', minLevel: 1, coinValue: 24, xpValue: 5 },
+  { itemId: 'potato_5', minLevel: 2, coinValue: 50, xpValue: 8 },
+  { itemId: 'orange_2', minLevel: 1, coinValue: 18, xpValue: 4 },
+  { itemId: 'orange_4', minLevel: 2, coinValue: 42, xpValue: 7 },
+  { itemId: 'orange_5', minLevel: 2, coinValue: 62, xpValue: 10 },
+  { itemId: 'beach_3', minLevel: 1, coinValue: 26, xpValue: 5 },
+  { itemId: 'beach_5', minLevel: 2, coinValue: 48, xpValue: 8 },
+  { itemId: 'beach_7', minLevel: 3, coinValue: 76, xpValue: 12 },
+  { itemId: 'diving_2', minLevel: 1, coinValue: 28, xpValue: 5 },
+  { itemId: 'diving_4', minLevel: 2, coinValue: 58, xpValue: 9 },
+  { itemId: 'shell_3', minLevel: 1, coinValue: 24, xpValue: 5 },
+  { itemId: 'shell_5', minLevel: 2, coinValue: 46, xpValue: 8 },
+  { itemId: 'shell_7', minLevel: 3, coinValue: 78, xpValue: 12 },
+  { itemId: 'seafood_2', minLevel: 1, coinValue: 32, xpValue: 6 },
+  { itemId: 'seafood_4', minLevel: 2, coinValue: 56, xpValue: 9 },
+  { itemId: 'seafood_5', minLevel: 2, coinValue: 74, xpValue: 12 },
+  { itemId: 'seafood_7', minLevel: 3, coinValue: 112, xpValue: 16 },
+  { itemId: 'pet_2', minLevel: 1, coinValue: 34, xpValue: 6 },
   { itemId: 'pet_3', minLevel: 2, coinValue: 64, xpValue: 10 },
 ];
 
@@ -325,30 +371,30 @@ export function createInitialOrders(): CustomerOrder[] {
       id: 'ord_init_1',
       customerId: 'maya',
       requirements: [
-        { itemId: 'coffee_6', count: 1 },
-        { itemId: 'beach_4', count: 1 },
+        { itemId: 'seafood_5', count: 1 },
+        { itemId: 'coffee_14', count: 1 },
       ],
-      coinReward: 84,
-      xpReward: 14,
+      coinReward: 92,
+      xpReward: 15,
       smileReward: 1,
     },
     {
       id: 'ord_init_2',
       customerId: 'nora',
       requirements: [
-        { itemId: 'bakery_7', count: 1 },
-        { itemId: 'bakery_4', count: 1 },
+        { itemId: 'orange_5', count: 1 },
+        { itemId: 'bakery_11', count: 1 },
       ],
-      coinReward: 62,
-      xpReward: 11,
+      coinReward: 74,
+      xpReward: 12,
       smileReward: 1,
     },
     {
       id: 'ord_init_3',
       customerId: 'leo',
-      requirements: [{ itemId: 'coffee_4', count: 1 }],
-      coinReward: 34,
-      xpReward: 6,
+      requirements: [{ itemId: 'potato_5', count: 1 }],
+      coinReward: 42,
+      xpReward: 7,
       smileReward: 1,
     },
   ];
@@ -387,7 +433,6 @@ export function generateNextOrder(
     }
   }
 
-  // Gentle bonus for multi-item orders
   if (requirements.length > 1) {
     coinReward = Math.round(coinReward * 1.15);
     xpReward = Math.round(xpReward * 1.1);
@@ -422,24 +467,45 @@ export function formatCountdown(totalSeconds: number): string {
   return `${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
 }
 
-/** Return all items belonging to the same merge chain sorted by ascending level. */
+/** Return all items belonging to the same merge chain (or generator upgrade group) sorted ascending. */
 export function getChainItems(itemId: string): ItemDefinition[] {
   const def = ITEMS[itemId];
   if (!def) return [];
-  if (def.isGenerator) return [def];
+  if (def.isGenerator && def.generatorGroup) {
+    return Object.values(ITEMS)
+      .filter((item) => item.isGenerator && item.generatorGroup === def.generatorGroup)
+      .sort((a, b) => a.level - b.level);
+  }
+  if (def.isGenerator || def.isTool) return [def];
   return Object.values(ITEMS)
     .filter((item) => item.category === def.category && !item.isGenerator)
     .sort((a, b) => a.level - b.level);
 }
 
-/** Find the generator item ID that drops items for the given item's category. */
+/** Returns full source path for an item (supports 2-stage chain like Seafood Tank -> Ice Tray). */
+export function getGeneratorChainForItem(itemId: string): string[] {
+  const def = ITEMS[itemId];
+  if (!def) return [];
+  if (def.sourceChain && def.sourceChain.length > 0) {
+    return def.sourceChain;
+  }
+  const single = getGeneratorForItem(itemId);
+  return single ? [single] : [];
+}
+
+/** Find the primary generator item ID that drops items for the given item's category. */
 export function getGeneratorForItem(itemId: string): string | null {
   const def = ITEMS[itemId];
   if (!def) return null;
   if (def.isGenerator) return def.id;
+  if (def.sourceChain && def.sourceChain.length > 0) {
+    return def.sourceChain[0];
+  }
   if (def.category === 'coffee' || def.category === 'coin') return 'gen_coffee';
-  if (def.category === 'bakery') return 'gen_bakery';
-  if (def.category === 'beach' || def.category === 'shell' || def.category === 'gem') return 'gen_beach';
+  if (def.category === 'bakery' || def.category === 'potato') return 'gen_bakery';
+  if (def.category === 'orange') return 'gen_orange';
+  if (def.category === 'beach' || def.category === 'diving' || def.category === 'gem') return 'gen_beach';
+  if (def.category === 'shell') return 'gen_shell';
   if (def.category === 'seafood') return 'gen_seafood';
   if (def.category === 'pet' || def.category === 'chest') return 'gen_pet';
   return null;
@@ -447,22 +513,33 @@ export function getGeneratorForItem(itemId: string): string | null {
 
 /**
  * Returns board indices to highlight after closing the item upgrade guide:
- * includes the source generator(s) and unlocked chain items at or below target level.
+ * includes any generator in the matching generatorGroup (or sourceChain) and
+ * unlocked chain items at or below target level.
  */
 export function getGuideHighlightIndices(board: BoardSlot[], targetItemId: string): Set<number> {
   const target = ITEMS[targetItemId];
   const result = new Set<number>();
   if (!target) return result;
-  const genId = getGeneratorForItem(targetItemId);
+  const sourceChain = getGeneratorChainForItem(targetItemId);
+  const sourceGroups = new Set(
+    sourceChain
+      .map((id) => ITEMS[id]?.generatorGroup)
+      .filter((g): g is string => Boolean(g))
+  );
+
   for (let i = 0; i < board.length; i += 1) {
     const cell = board[i];
     if (!cell || cell.locked) continue;
-    if (genId && cell.itemId === genId) {
+    const def = ITEMS[cell.itemId];
+    if (!def) continue;
+    if (
+      sourceChain.includes(cell.itemId) ||
+      (def.isGenerator && def.generatorGroup && sourceGroups.has(def.generatorGroup))
+    ) {
       result.add(i);
       continue;
     }
-    const def = ITEMS[cell.itemId];
-    if (def && def.category === target.category && def.level <= target.level) {
+    if (def.category === target.category && def.level <= target.level) {
       result.add(i);
     }
   }

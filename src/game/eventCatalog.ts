@@ -315,3 +315,64 @@ export const SLEIGH_LUCKY_POOL: Array<{ itemId: string; weight: number }> = [
   { itemId: 's_vial', weight: 22 },
   { itemId: 's_card_pack', weight: 16 },
 ];
+
+// --- Snow Carol Season Pass (雪夜欢唱季) ---
+export type CarolRewardKind = 'energy' | 'coins' | 'gems' | 'tokens' | 'chest' | 'scissors' | 'seafood_tray' | 'mystery_box';
+
+export interface CarolReward {
+  kind: CarolRewardKind;
+  amount: number;
+  label: string;
+}
+
+export interface CarolTierDef {
+  tier: number;
+  xpRequired: number;
+  freeReward: CarolReward;
+  vipReward: CarolReward;
+}
+
+export interface CarolQuestDef {
+  id: string;
+  title: string;
+  kind: 'orders' | 'merges' | 'chests' | 'scissors';
+  target: number;
+  xpReward: number;
+  starReward: number;
+}
+
+export const CAROL_QUESTS: CarolQuestDef[] = [
+  { id: 'cq_orders', title: '服务顾客', kind: 'orders', target: 8, xpReward: 375, starReward: 1 },
+  { id: 'cq_merges', title: '合并棋子', kind: 'merges', target: 20, xpReward: 150, starReward: 1 },
+  { id: 'cq_chests', title: '开启宝箱', kind: 'chests', target: 2, xpReward: 220, starReward: 1 },
+  { id: 'cq_scissors', title: '使用剪刀拆分', kind: 'scissors', target: 1, xpReward: 260, starReward: 1 },
+];
+
+export const CAROL_CHEST_MILESTONE_TARGET = 11;
+
+export const CAROL_TIERS: CarolTierDef[] = Array.from({ length: 30 }, (_, idx) => {
+  const tier = idx + 1;
+  const xpRequired = 120 + idx * 35;
+  const freeCycle: CarolReward[] = [
+    { kind: 'energy', amount: 40, label: '×40' },
+    { kind: 'coins', amount: 60, label: '×60' },
+    { kind: 'seafood_tray', amount: 1, label: '冰盘' },
+    { kind: 'tokens', amount: 6, label: '×6' },
+    { kind: 'mystery_box', amount: 1, label: '盲盒' },
+    { kind: 'energy', amount: 100, label: '×100' },
+  ];
+  const vipCycle: CarolReward[] = [
+    { kind: 'gems', amount: 15, label: '×15' },
+    { kind: 'chest', amount: 1, label: '宝箱' },
+    { kind: 'tokens', amount: 12, label: '×12' },
+    { kind: 'scissors', amount: 1, label: '剪刀' },
+    { kind: 'gems', amount: 25, label: '×25' },
+    { kind: 'energy', amount: 120, label: '×120' },
+  ];
+  return {
+    tier,
+    xpRequired,
+    freeReward: freeCycle[idx % freeCycle.length],
+    vipReward: vipCycle[idx % vipCycle.length],
+  };
+});

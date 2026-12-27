@@ -24,11 +24,13 @@ interface OrdersStripProps {
   goalStage: number;
   eventEnergy: number;
   eventTokens: number;
+  carolTier: number;
   onDeliverOrder: (orderId: string) => void;
   onInspectItem: (itemId: string) => void;
   onOpenAdventure: () => void;
   onOpenSleigh: () => void;
   onOpenPass: () => void;
+  onOpenCarol: () => void;
 }
 
 const EventShortcutCard: React.FC<{
@@ -67,11 +69,13 @@ export const OrdersStrip: React.FC<OrdersStripProps> = React.memo(({
   goalStage,
   eventEnergy,
   eventTokens,
+  carolTier,
   onDeliverOrder,
   onInspectItem,
   onOpenAdventure,
   onOpenSleigh,
   onOpenPass,
+  onOpenCarol,
 }) => {
   const counts = useMemo(() => countUnlockedItemsOnBoard(board), [board]);
   const goalPct = Math.min(100, Math.round((goalCoins / Math.max(1, goalTarget)) * 100));
@@ -239,6 +243,14 @@ export const OrdersStrip: React.FC<OrdersStripProps> = React.memo(({
           bgColors={['#FB7185', '#E11D48']}
           iconId="s_sleigh"
           onPress={onOpenSleigh}
+        />
+        <EventShortcutCard
+          title="雪夜欢唱"
+          badge={`Lv${carolTier}`}
+          badgeColor="#DC2626"
+          bgColors={['#22C55E', '#15803D']}
+          iconId="w_hat"
+          onPress={onOpenCarol}
         />
         <EventShortcutCard
           title="进度回馈"

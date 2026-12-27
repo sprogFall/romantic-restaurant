@@ -1,9 +1,11 @@
 import { createCell, RENOVATION_TASKS } from '../game/catalog';
+import { useEventStore } from './useEventStore';
 import { useGameStore } from './useGameStore';
 
 describe('useGameStore', () => {
   beforeEach(() => {
     useGameStore.getState().resetGame();
+    useEventStore.getState().resetEvent();
   });
 
   it('spawns items from generator and deducts energy', () => {
@@ -16,7 +18,56 @@ describe('useGameStore', () => {
 
     const after = useGameStore.getState();
     expect(after.energy).toBe(prevEnergy - 1);
-    expect(after.board[genIdx]?.charges).toBe((before.board[genIdx]?.charges ?? 14) - 1);
+    expect(after.board[genIdx]?.charges).toBe((before.board[genIdx]?.charges ?? 18) - 1);
+  });
+
+  it('orange tree spawns for zero energy and auto-drops after cooldown', () => {
+    const before = useGameStore.getState();
+    const treeIdx = before.board.findIndex((c) => c?.itemId === 'gen_orange');
+    expect(treeIdx).toBeGreaterThanOrEqual(0);
+    const prevEnergy = before.energy;
+
+    useGameStore.getState().tapCell(treeIdx);
+    const afterTap = useGameStore.getState();
+    expect(afterTap.energy).toBe(prevEnergy);
+
+    // Force cooldown expiry and trigger tick()
+    const patched = [...afterTap.board];
+    patched[treeIdx] = { ...patched[treeIdx]!, charges: 0, cooldownUntil: 1000 };
+    useGameStore.setState({ board: patched });
+    useGameStore.getState().tick(5000);
+
+    const afterTick = useGameStore.getState();
+    expect(afterTick.board[treeIdx]?.cooldownUntil).toBeUndefined();
+    expect(afterTick.lastEvent?.kind).toBe('spawn');
+    expect(afterTick.lastEvent?.fromIndex).toBe(treeIdx);
+  });
+
+  it('seafood ice tray vanishes after its final charge is used', () => {
+    const state = useGameStore.getState();
+    const trayIdx = state.board.findIndex((c) => c?.itemId === 'seafood_tray');
+    expect(trayIdx).toBeGreaterThanOrEqual(0);
+
+    const patched = [...state.board];
+    patched[trayIdx] = { ...patched[trayIdx]!, charges: 1 };
+    useGameStore.setState({ board: patched });
+
+    useGameStore.getState().tapCell(trayIdx);
+    expect(useGameStore.getState().board[trayIdx]).toBeNull();
+  });
+
+  it('splits items with golden scissors via dropCell', () => {
+    const state = useGameStore.getState();
+    const scissorIdx = state.board.findIndex((c) => c?.itemId === 'golden_scissors');
+    const targetIdx = state.board.findIndex((c) => c?.itemId === 'coffee_8');
+    expect(scissorIdx).toBeGreaterThanOrEqual(0);
+    expect(targetIdx).toBeGreaterThanOrEqual(0);
+
+    const res = useGameStore.getState().dropCell(scissorIdx, targetIdx);
+    expect(res.merged).toBe(true);
+    const after = useGameStore.getState();
+    expect(after.board[targetIdx]?.itemId).toBe('coffee_7');
+    expect(useEventStore.getState().carolQuestProgress.scissors).toBe(1);
   });
 
   it('collects coins directly on tap', () => {
@@ -34,7 +85,7 @@ describe('useGameStore', () => {
 
   it('stashes and retrieves an item via storage fridge', () => {
     const s = useGameStore.getState();
-    const itemIdx = s.board.findIndex((c) => c && !c.locked && c.itemId === 'bakery_3');
+    const itemIdx = s.board.findIndex((c) => c && !c.locked && c.itemId === 'orange_3');
     expect(itemIdx).toBeGreaterThanOrEqual(0);
 
     s.selectCell(itemIdx);
@@ -54,7 +105,7 @@ describe('useGameStore', () => {
     expect(useGameStore.getState().coins).toBe(500 - first.cost);
   });
 
-  it('delivers a ready order and rotates in a new order', () => {
+  it('delivers a ready order, rotates order, and awards random side-event drops', () => {
     const state = useGameStore.getState();
     const order = state.orders[0];
     const patchedBoard = [...state.board];
@@ -65,12 +116,18 @@ describe('useGameStore', () => {
 
     const prevCoins = useGameStore.getState().coins;
     const prevDone = useGameStore.getState().totalOrdersCompleted;
+    const prevTokens = useEventStore.getState().tokens;
+    const prevEventEnergy = useEventStore.getState().eventEnergy;
 
     expect(useGameStore.getState().deliverOrder(order.id)).toBe(true);
     const after = useGameStore.getState();
     expect(after.coins).toBe(prevCoins + order.coinReward);
     expect(after.totalOrdersCompleted).toBe(prevDone + 1);
     expect(after.orders.length).toBe(state.orders.length);
+
+    const evAfter = useEventStore.getState();
+    expect(evAfter.tokens).toBeGreaterThan(prevTokens);
+    expect(evAfter.eventEnergy).toBeGreaterThan(prevEventEnergy);
   });
 
   it('opens a red treasure chest for coins, gems, and energy', () => {
@@ -87,5 +144,14 @@ describe('useGameStore', () => {
     expect(after.coins).toBe(prevCoins + 35);
     expect(after.gems).toBe(prevGems + 6);
     expect(after.energy).toBeGreaterThan(prevEnergy);
+  });
+
+  it('unlocks Snow Carol VIP pass and claims rewards', () => {
+    const ev = useEventStore.getState();
+    expect(ev.claimCarolTier(1, 'vip')).toBe(false);
+    expect(ev.unlockCarolVip()).toBe(true);
+    const prevGems = useGameStore.getState().gems;
+    expect(useEventStore.getState().claimCarolTier(1, 'vip')).toBe(true);
+    expect(useGameStore.getState().gems).toBe(prevGems + 15);
   });
 });

@@ -1,11 +1,15 @@
 export type ItemCategory =
   | 'coffee'
   | 'bakery'
+  | 'potato'
+  | 'orange'
   | 'beach'
+  | 'diving'
   | 'shell'
   | 'seafood'
   | 'pet'
   | 'chest'
+  | 'tool'
   | 'coin'
   | 'gem'
   | 'generator';
@@ -18,17 +22,30 @@ export interface ItemDefinition {
   level: number;
   maxLevel?: number;
   nextId?: string;
+  prevId?: string;
   sellValue: number;
   collectType?: 'coins' | 'gems';
   collectAmount?: number;
   /** Instant reward burst when tapping a treasure chest */
   chestRewards?: { coins: number; gems: number; energy: number };
+  /** Functional merge tool (e.g. golden scissors splits a level>=2 item into two prevId items) */
+  isTool?: boolean;
   isGenerator?: boolean;
+  /** Grouping key for multi-level mergeable generators */
+  generatorGroup?: string;
+  /** Explicit multi-step generator source path shown in ItemGuideModal */
+  sourceChain?: string[];
+  /** Override energy cost per tap (e.g. 0 for free orange tree) */
+  energyCost?: number;
+  /** Automatically drops an item when cooldown completes and space is available */
+  autoDrop?: boolean;
+  /** Intermediate generator (like seafood ice tray) that disappears when charges reach 0 */
+  vanishesOnEmpty?: boolean;
   /** Pool of possible spawned item IDs with weights */
   dropPool?: Array<{ itemId: string; weight: number }>;
   /** Higher-level drop pool used when x2 energy booster is active */
   boostedDropPool?: Array<{ itemId: string; weight: number }>;
-  /** Max taps before entering cooldown */
+  /** Max taps before entering cooldown (or vanishing if vanishesOnEmpty) */
   maxCharges?: number;
   /** Cooldown duration in seconds when empty */
   cooldownSeconds?: number;

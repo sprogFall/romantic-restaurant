@@ -8,6 +8,7 @@ import {
   formatCountdown,
   fulfillOrderOnBoard,
   getChainItems,
+  getGeneratorChainForItem,
   getGeneratorForItem,
   getGuideHighlightIndices,
   getOrderMatchedIndices,
@@ -51,6 +52,33 @@ describe('merge engine', () => {
     }
   });
 
+  it('merges multi-level generators into their next tier', () => {
+    const board = emptyBoard();
+    board[0] = createCell('gen_coffee_1');
+    board[1] = createCell('gen_coffee_1');
+
+    const res = resolveBoardDrop(board, 0, 1);
+    expect(res.type).toBe('merge');
+    if (res.type === 'merge') {
+      expect(res.newItemId).toBe('gen_coffee_2');
+    }
+  });
+
+  it('splits a level>=2 item into two level-1 items with golden scissors', () => {
+    const board = emptyBoard();
+    board[0] = createCell('golden_scissors');
+    board[1] = createCell('coffee_5');
+
+    const res = resolveBoardDrop(board, 0, 1);
+    expect(res.type).toBe('split');
+    if (res.type === 'split') {
+      expect(res.splitIntoId).toBe('coffee_4');
+      expect(res.board[res.targetIndex]?.itemId).toBe('coffee_4');
+      expect(res.board[res.spawnIndex]?.itemId).toBe('coffee_4');
+      expect(res.board[0]?.itemId).not.toBe('golden_scissors');
+    }
+  });
+
   it('refuses swapping onto a locked mismatched item', () => {
     const board = emptyBoard();
     board[0] = createCell('coffee_1', false);
@@ -79,7 +107,6 @@ describe('merge engine', () => {
     board[3] = createCell('coffee_1');
 
     const empty = findNearestEmptyIndex(board, 10);
-    // Directly below (row+1, col=3 -> index 17) is distance 1
     expect(empty).toBe(17);
   });
 
@@ -141,24 +168,32 @@ describe('merge engine', () => {
     expect(formatCountdown(95)).toBe('01:35');
   });
 
-  it('builds item upgrade chain, resolves generator, and computes highlight indices', () => {
-    const chain = getChainItems('coffee_4');
-    expect(chain.map((i) => i.id)).toEqual([
-      'coffee_1', 'coffee_2', 'coffee_3', 'coffee_4',
-      'coffee_5', 'coffee_6', 'coffee_7', 'coffee_8',
-    ]);
+  it('builds full 14-level coffee chain, dual-chain generators & 2-stage seafood chain', () => {
+    expect(getChainItems('coffee_4')).toHaveLength(14);
+    expect(getChainItems('bakery_1')).toHaveLength(15);
+    expect(getChainItems('potato_1')).toHaveLength(7);
+    expect(getChainItems('orange_1')).toHaveLength(7);
+    expect(getChainItems('beach_1')).toHaveLength(11);
+    expect(getChainItems('diving_1')).toHaveLength(7);
+    expect(getChainItems('seafood_1')).toHaveLength(10);
+    expect(getChainItems('shell_1')).toHaveLength(12);
+
     expect(getGeneratorForItem('coffee_4')).toBe('gen_coffee');
     expect(getGeneratorForItem('bakery_7')).toBe('gen_bakery');
+    expect(getGeneratorForItem('potato_5')).toBe('gen_bakery');
     expect(getGeneratorForItem('beach_4')).toBe('gen_beach');
+    expect(getGeneratorForItem('diving_4')).toBe('gen_beach');
+    expect(getGeneratorChainForItem('seafood_7')).toEqual(['gen_seafood', 'seafood_tray']);
 
     const board = emptyBoard();
     board[0] = createCell('gen_coffee');
     board[1] = createCell('coffee_2');
-    board[2] = createCell('coffee_6'); // above target level 4
-    board[3] = createCell('coffee_3', true); // locked
-    board[4] = createCell('bakery_1'); // different chain
+    board[2] = createCell('coffee_6');
+    board[3] = createCell('coffee_3', true);
+    board[4] = createCell('bakery_1');
+    board[5] = createCell('gen_coffee_1');
 
     const highlighted = Array.from(getGuideHighlightIndices(board, 'coffee_4')).sort();
-    expect(highlighted).toEqual([0, 1]);
+    expect(highlighted).toEqual([0, 1, 5]);
   });
 });

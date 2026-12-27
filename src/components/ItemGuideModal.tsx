@@ -16,7 +16,7 @@ import { ITEMS } from '../game/catalog';
 import {
   countUnlockedItemsOnBoard,
   getChainItems,
-  getGeneratorForItem,
+  getGeneratorChainForItem,
 } from '../game/engine';
 import { BoardSlot } from '../game/types';
 
@@ -44,8 +44,12 @@ export const ItemGuideModal: React.FC<ItemGuideModalProps> = ({
     () => (targetItemId ? getChainItems(targetItemId) : []),
     [targetItemId]
   );
-  const generatorId = targetItemId ? getGeneratorForItem(targetItemId) : null;
-  const generatorDef = generatorId ? ITEMS[generatorId] : null;
+  const sourceChain = useMemo(
+    () => (targetItemId ? getGeneratorChainForItem(targetItemId) : []),
+    [targetItemId]
+  );
+  const primaryGenId = sourceChain[0] ?? null;
+  const generatorDef = primaryGenId ? ITEMS[primaryGenId] : null;
   const activeDef = (focusedId ? ITEMS[focusedId] : null) ?? (targetItemId ? ITEMS[targetItemId] : null);
   const targetDef = targetItemId ? ITEMS[targetItemId] : null;
 
@@ -63,7 +67,7 @@ export const ItemGuideModal: React.FC<ItemGuideModalProps> = ({
   const handleDismiss = () => onCloseAndHighlight(targetItemId);
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={handleDismiss}>
+    <Modal visible={visible} transparent animationType="none" onRequestClose={handleDismiss}>
       <Pressable style={styles.backdrop} onPress={handleDismiss}>
         <Pressable style={styles.cardWrap} onPress={() => undefined}>
           {/* Festive Red Ribbon Header matching screenshot */}
@@ -94,7 +98,7 @@ export const ItemGuideModal: React.FC<ItemGuideModalProps> = ({
                 const count = counts[item.id] || 0;
                 const revealed = item.level <= revealUpToLevel;
                 const isTarget = item.id === activeDef.id;
-                const hasNext = idx < chain.length - 1;
+                const hasNext = idx < chain.length - 1 && (idx + 1) % 4 !== 0;
 
                 return (
                   <View key={item.id} style={styles.cellWrap}>
@@ -140,33 +144,64 @@ export const ItemGuideModal: React.FC<ItemGuideModalProps> = ({
               })}
             </ScrollView>
 
-            {/* Bottom Source Generator section matching screenshot */}
-            {generatorDef && generatorId ? (
+            {/* Bottom Source Generator section supporting 2-stage chains (e.g. Tank -> Tray -> Seafood) */}
+            {sourceChain.length > 0 && generatorDef ? (
               <View style={styles.sourceSection}>
                 <View style={styles.sourceDivider}>
                   <View style={styles.divLine} />
-                  <Text style={styles.sourceLabel}>产出：</Text>
+                  <Text style={styles.sourceLabel}>产自：</Text>
                   <View style={styles.divLine} />
                 </View>
 
-                <Pressable
-                  onPress={handleDismiss}
-                  style={({ pressed }) => [styles.genTile, pressed && styles.pressed]}
-                >
-                  <Image
-                    source={ITEM_IMAGES[generatorId]}
-                    style={styles.genImg}
-                    resizeMode="contain"
-                  />
-                  <View style={styles.genBolt}>
-                    <Ionicons name="flash" size={11} color="#FFFFFF" />
-                  </View>
-                  <View style={styles.genExclaim}>
-                    <Text style={styles.genExclaimText}>!</Text>
-                  </View>
-                </Pressable>
-                <Text style={styles.genHint}>
-                  点击关闭，并在棋盘上高亮「{generatorDef.name}」及相关棋子
+                <View style={styles.sourceChainRow}>
+                  {sourceChain.map((srcId, sIdx) => {
+                    const sDef = ITEMS[srcId];
+                    if (!sDef) return null;
+                    return (
+                      <React.Fragment key={srcId}>
+                        <Pressable
+                          onPress={handleDismiss}
+                          style={({ pressed }) => [styles.genTile, pressed && styles.pressed]}
+                        >
+                          <Image
+                            source={ITEM_IMAGES[srcId]}
+                            style={styles.genImg}
+                            resizeMode="contain"
+                          />
+                          {sDef.energyCost === 0 ? (
+                            <View style={styles.genFreePill}>
+                              <Text style={styles.genFreeText}>免</Text>
+                            </View>
+                          ) : (
+                            <View style={styles.genBolt}>
+                              <Ionicons name="flash" size={11} color="#FFFFFF" />
+                            </View>
+                          )}
+                          <View style={styles.genExclaim}>
+                            <Text style={styles.genExclaimText}>!</Text>
+                          </View>
+                        </Pressable>
+                        {sIdx < sourceChain.length - 1 ? (
+                          <Ionicons name="arrow-forward" size={20} color="#D4A359" />
+                        ) : null}
+                      </React.Fragment>
+                    );
+                  })}
+                  {sourceChain.length > 1 ? (
+                    <>
+                      <Ionicons name="arrow-forward" size={20} color="#D4A359" />
+                      <View style={styles.genTileTarget}>
+                        <Image
+                          source={ITEM_IMAGES[activeDef.id]}
+                          style={styles.genImg}
+                          resizeMode="contain"
+                        />
+                      </View>
+                    </>
+                  ) : null}
+                </View>
+                <Text style={styles.genHint} numberOfLines={1}>
+                  关闭并高亮：{sourceChain.map((id) => ITEMS[id]?.name).filter(Boolean).join(' → ')}
                 </Text>
               </View>
             ) : null}
@@ -430,6 +465,41 @@ const styles = StyleSheet.create({
   genExclaimText: {
     color: '#FFFFFF',
     fontSize: 12,
+    fontWeight: '900',
+  },
+  sourceChainRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  genTileTarget: {
+    width: 72,
+    height: 72,
+    borderRadius: 18,
+    backgroundColor: '#BAE6FD',
+    borderWidth: 2,
+    borderColor: '#E0F2FE',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  genFreePill: {
+    position: 'absolute',
+    right: 2,
+    bottom: 2,
+    width: 19,
+    height: 19,
+    borderRadius: 9.5,
+    backgroundColor: '#16A34A',
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  genFreeText: {
+    color: '#FFFFFF',
+    fontSize: 9.5,
     fontWeight: '900',
   },
   genHint: {

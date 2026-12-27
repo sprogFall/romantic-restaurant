@@ -169,7 +169,8 @@ const BoardTileContent: React.FC<{
         !def.isGenerator &&
         def.category !== 'coin' &&
         def.category !== 'gem' &&
-        def.category !== 'chest'
+        def.category !== 'chest' &&
+        !def.isTool
     );
 
   return (
@@ -225,10 +226,23 @@ const BoardTileContent: React.FC<{
         </View>
       ) : null}
 
-      {/* Generator ready glowing pink-magenta lightning bolt (matches reference!) */}
+      {/* Generator ready badge: green leaf for free auto-drop tree, pink bolt otherwise */}
       {!cell.locked && def?.isGenerator && !isCooling ? (
-        <View style={[styles.genBadge, boosterX2 && styles.genBadgeBoosted]}>
-          <Ionicons name="flash" size={14} color={boosterX2 ? '#FDE047' : '#FFFFFF'} />
+        def.energyCost === 0 ? (
+          <View style={[styles.genBadge, styles.genBadgeFree]}>
+            <Ionicons name="leaf" size={13} color="#FFFFFF" />
+          </View>
+        ) : (
+          <View style={[styles.genBadge, boosterX2 && styles.genBadgeBoosted]}>
+            <Ionicons name="flash" size={14} color={boosterX2 ? '#FDE047' : '#FFFFFF'} />
+          </View>
+        )
+      ) : null}
+
+      {/* Golden scissors functional tool badge */}
+      {!cell.locked && def?.isTool ? (
+        <View style={styles.toolBadge} pointerEvents="none">
+          <Ionicons name="cut" size={12} color="#FFFFFF" />
         </View>
       ) : null}
 
@@ -957,6 +971,23 @@ const styles = StyleSheet.create({
     backgroundColor: '#9333EA',
     borderColor: '#FDE047',
   },
+  genBadgeFree: {
+    backgroundColor: '#16A34A',
+    borderColor: '#DCFCE7',
+  },
+  toolBadge: {
+    position: 'absolute',
+    right: -1,
+    bottom: -1,
+    width: 19,
+    height: 19,
+    borderRadius: 9.5,
+    backgroundColor: '#D97706',
+    borderWidth: 1.8,
+    borderColor: '#FEF08A',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   cooldownBadge: {
     position: 'absolute',
     top: 1,
@@ -1009,11 +1040,11 @@ const styles = StyleSheet.create({
   },
   chestBadge: {
     position: 'absolute',
-    top: -1,
-    right: -1,
-    width: 19,
-    height: 19,
-    borderRadius: 9.5,
+    top: 1,
+    right: 1,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
     backgroundColor: '#22C55E',
     borderWidth: 1.8,
     borderColor: '#FFFFFF',

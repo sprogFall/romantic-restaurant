@@ -19,6 +19,7 @@ import { ProgressPassModal } from './src/components/ProgressPassModal';
 import { RenovationModal } from './src/components/RenovationModal';
 import { SettingsModal } from './src/components/SettingsModal';
 import { SleighUpgradeModal } from './src/components/SleighUpgradeModal';
+import { SnowCarolPassModal } from './src/components/SnowCarolPassModal';
 import { StorageModal } from './src/components/StorageModal';
 import { TopHud } from './src/components/TopHud';
 import { SCENE_IMAGES } from './src/game/assets';
@@ -36,11 +37,13 @@ function GameScreen() {
   const [adventureOpen, setAdventureOpen] = useState(false);
   const [sleighOpen, setSleighOpen] = useState(false);
   const [passOpen, setPassOpen] = useState(false);
+  const [carolOpen, setCarolOpen] = useState(false);
   const [guideItemId, setGuideItemId] = useState<string | null>(null);
   const [guideTargetId, setGuideTargetId] = useState<string | null>(null);
 
   const eventTokens = useEventStore((s) => s.tokens);
   const eventEnergy = useEventStore((s) => s.eventEnergy);
+  const carolTier = useEventStore((s) => s.carolTier);
   const tickEvent = useEventStore((s) => s.tickEvent);
   const eventToast = useEventStore((s) => s.eventToast);
   const clearEventToast = useEventStore((s) => s.clearToast);
@@ -146,6 +149,7 @@ function GameScreen() {
   const handleOpenAdventure = useCallback(() => setAdventureOpen(true), []);
   const handleOpenSleigh = useCallback(() => setSleighOpen(true), []);
   const handleOpenPass = useCallback(() => setPassOpen(true), []);
+  const handleOpenCarol = useCallback(() => setCarolOpen(true), []);
 
   // Maximize playable board edge-to-edge horizontally and stretch cleanly vertically
   const shellWidth = Math.min(width, 460);
@@ -193,11 +197,13 @@ function GameScreen() {
             goalStage={goalStage}
             eventEnergy={eventEnergy}
             eventTokens={eventTokens}
+            carolTier={carolTier}
             onDeliverOrder={deliverOrder}
             onInspectItem={handleInspectItem}
             onOpenAdventure={handleOpenAdventure}
             onOpenSleigh={handleOpenSleigh}
             onOpenPass={handleOpenPass}
+            onOpenCarol={handleOpenCarol}
           />
 
           <View
@@ -304,6 +310,7 @@ function GameScreen() {
         <AdventureMapModal visible={adventureOpen} onClose={() => setAdventureOpen(false)} />
         <SleighUpgradeModal visible={sleighOpen} onClose={() => setSleighOpen(false)} />
         <ProgressPassModal visible={passOpen} onClose={() => setPassOpen(false)} />
+        <SnowCarolPassModal visible={carolOpen} onClose={() => setCarolOpen(false)} />
         <ItemGuideModal
           visible={guideItemId !== null}
           targetItemId={guideItemId}
