@@ -16,8 +16,14 @@ const SFX_VOLUME: Record<SfxKey, number> = {
 
 const soundCache = new Map<SfxKey, Audio.Sound>();
 const loadingMap = new Map<SfxKey, Promise<Audio.Sound | null>>();
+const lastPlayedAt = new Map<SfxKey, number>();
+let lastHapticAt = 0;
 let audioPrepared = false;
 let audioModePromise: Promise<void> | null = null;
+
+function isTestEnv(): boolean {
+  return typeof process !== 'undefined' && Boolean(process.env?.JEST_WORKER_ID);
+}
 
 async function ensureAudioMode(): Promise<void> {
   if (audioPrepared || Platform.OS === 'web') return;
@@ -113,6 +119,13 @@ export async function preloadSfx(): Promise<void> {
 
 export async function playSfx(key: SfxKey, enabled: boolean): Promise<void> {
   if (!enabled) return;
+  if (!isTestEnv()) {
+    const now = Date.now();
+    const minGap = key === 'pop' ? 55 : 40;
+    const prev = lastPlayedAt.get(key) ?? 0;
+    if (now - prev < minGap) return;
+    lastPlayedAt.set(key, now);
+  }
   await ensureAudioMode();
   const volume = SFX_VOLUME[key];
 
@@ -137,6 +150,11 @@ export async function triggerHaptic(
   enabled: boolean
 ): Promise<void> {
   if (!enabled || Platform.OS === 'web') return;
+  if (!isTestEnv()) {
+    const now = Date.now();
+    if (now - lastHapticAt < 45) return;
+    lastHapticAt = now;
+  }
   try {
     if (kind === 'tap') {
       await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);

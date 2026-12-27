@@ -1,6 +1,6 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
+import { debouncedAsyncStorage } from './debouncedStorage';
 import {
   ADVENTURE_NODES,
   ADVENTURE_TASKS,
@@ -575,7 +575,7 @@ export const useEventStore = create<EventStore>()(
     }),
     {
       name: 'romantic-harbor-event-v1',
-      storage: createJSONStorage(() => AsyncStorage),
+      storage: createJSONStorage(() => debouncedAsyncStorage),
       partialize: (s): EventPersisted => ({
         eventEnergy: s.eventEnergy,
         eventEnergyUpdatedAt: s.eventEnergyUpdatedAt,

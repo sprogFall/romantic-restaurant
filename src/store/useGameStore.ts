@@ -1,6 +1,6 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
+import { debouncedAsyncStorage } from './debouncedStorage';
 import {
   INITIAL_STORAGE_CAPACITY,
   ITEMS,
@@ -603,7 +603,7 @@ export const useGameStore = create<GameStore>()(
     }),
     {
       name: 'romantic-harbor-save-v1',
-      storage: createJSONStorage(() => AsyncStorage),
+      storage: createJSONStorage(() => debouncedAsyncStorage),
       partialize: (state): PersistedGameState => ({
         version: state.version,
         board: state.board,

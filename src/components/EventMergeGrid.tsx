@@ -38,7 +38,7 @@ const GridTile: React.FC<{
   pulse?: boolean;
   hiddenForFlight?: boolean;
   catOrderItemId?: string;
-}> = ({ cell, size, pulse, hiddenForFlight, catOrderItemId }) => {
+}> = React.memo(({ cell, size, pulse, hiddenForFlight, catOrderItemId }) => {
   const def = EVENT_ITEMS[cell.itemId];
   const scale = useSharedValue(1);
   const prevHiddenRef = useRef(Boolean(hiddenForFlight));
@@ -115,9 +115,59 @@ const GridTile: React.FC<{
       ) : null}
     </Animated.View>
   );
-};
+});
 
-export const EventMergeGrid: React.FC<EventMergeGridProps> = ({
+const EventCellSlot: React.FC<{
+  col: number;
+  row: number;
+  cellSize: number;
+  bgColor: string;
+  cell: BoardSlot;
+  isDragged: boolean;
+  isHover: boolean;
+  hoverMatch: boolean;
+  shouldPulse: boolean;
+  hiddenForFlight: boolean;
+  catOrderItemId?: string;
+}> = React.memo(({
+  col,
+  row,
+  cellSize,
+  bgColor,
+  cell,
+  isDragged,
+  isHover,
+  hoverMatch,
+  shouldPulse,
+  hiddenForFlight,
+  catOrderItemId,
+}) => (
+  <View
+    style={[
+      styles.cell,
+      {
+        width: cellSize,
+        height: cellSize,
+        left: col * cellSize,
+        top: row * cellSize,
+        backgroundColor: bgColor,
+      },
+      isHover && (hoverMatch ? styles.hoverMerge : styles.hoverOther),
+    ]}
+  >
+    {cell && !isDragged ? (
+      <GridTile
+        cell={cell}
+        size={cellSize}
+        pulse={shouldPulse}
+        hiddenForFlight={hiddenForFlight}
+        catOrderItemId={catOrderItemId}
+      />
+    ) : null}
+  </View>
+));
+
+export const EventMergeGrid: React.FC<EventMergeGridProps> = React.memo(({
   board,
   cols,
   rows,
@@ -163,7 +213,7 @@ export const EventMergeGrid: React.FC<EventMergeGridProps> = ({
           : boardHeight + 26;
       const variant = pulseLucky ? 'lucky' : theme === 'green' ? 'frost' : 'gold';
       setMeteors((prev) => [
-        ...prev.slice(-7),
+        ...prev.slice(-4),
         {
           id: `ep_${pulseId}`,
           itemId: pulseItemId,
@@ -320,30 +370,20 @@ export const EventMergeGrid: React.FC<EventMergeGridProps> = ({
               ((pulseKind === 'merge' && pulseIndex === idx) ||
                 (pulseKind === 'spawn' && pulseFromIndex === idx));
             return (
-              <View
+              <EventCellSlot
                 key={`ec_${idx}`}
-                style={[
-                  styles.cell,
-                  {
-                    width: cellSize,
-                    height: cellSize,
-                    left: col * cellSize,
-                    top: row * cellSize,
-                    backgroundColor: isLight ? lightColor : darkColor,
-                  },
-                  isHover && (hoverMatch ? styles.hoverMerge : styles.hoverOther),
-                ]}
-              >
-                {cell && dragIndex !== idx ? (
-                  <GridTile
-                    cell={cell}
-                    size={cellSize}
-                    pulse={shouldPulse}
-                    hiddenForFlight={inFlightTargets.has(idx)}
-                    catOrderItemId={catOrderItemId}
-                  />
-                ) : null}
-              </View>
+                col={col}
+                row={row}
+                cellSize={cellSize}
+                bgColor={isLight ? lightColor : darkColor}
+                cell={cell}
+                isDragged={dragIndex === idx}
+                isHover={isHover}
+                hoverMatch={isHover && Boolean(hoverMatch)}
+                shouldPulse={shouldPulse}
+                hiddenForFlight={inFlightTargets.has(idx)}
+                catOrderItemId={catOrderItemId}
+              />
             );
           })}
 
@@ -365,7 +405,7 @@ export const EventMergeGrid: React.FC<EventMergeGridProps> = ({
       />
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   outerWrap: {

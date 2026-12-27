@@ -107,8 +107,8 @@ const BoardTileContent: React.FC<{
   isSelected: boolean;
   hiddenForFlight?: boolean;
   pulseKey?: string;
-  nowMs: number;
-}> = React.memo(({ cell, cellW, cellH, boosterX2, isMatchedByOrder, isHinted, isSelected, hiddenForFlight, pulseKey, nowMs }) => {
+  cooldownRemainSec: number;
+}> = React.memo(({ cell, cellW, cellH, boosterX2, isMatchedByOrder, isHinted, isSelected, hiddenForFlight, pulseKey, cooldownRemainSec }) => {
   const def = ITEMS[cell.itemId];
   const scale = useSharedValue(1);
   const prevHiddenRef = useRef(Boolean(hiddenForFlight));
@@ -160,10 +160,8 @@ const BoardTileContent: React.FC<{
     transform: [{ scale: scale.value }],
   }));
 
-  const isCooling = Boolean(cell.cooldownUntil && nowMs < cell.cooldownUntil);
-  const remainSec = isCooling && cell.cooldownUntil
-    ? Math.max(1, Math.ceil((cell.cooldownUntil - nowMs) / 1000))
-    : 0;
+  const isCooling = cooldownRemainSec > 0;
+  const remainSec = cooldownRemainSec;
   const isMaxLevel =
     Boolean(def?.maxLevel && def.level >= def.maxLevel && !def.isGenerator && def.category !== 'coin' && def.category !== 'gem');
 
@@ -312,7 +310,85 @@ const GuideHighlightRing: React.FC<{ isGenerator?: boolean }> = React.memo(({ is
   );
 });
 
-export const MergeBoard: React.FC<MergeBoardProps> = ({
+/** Memoized cell slot so rapid generator taps only re-render the 2 touched cells instead of all 63 */
+const BoardCellSlot: React.FC<{
+  idx: number;
+  cell: BoardSlot;
+  cellW: number;
+  cellH: number;
+  boosterX2: boolean;
+  isSelected: boolean;
+  isDragSource: boolean;
+  isHover: boolean;
+  hoverCanMerge: boolean;
+  isMatchedByOrder: boolean;
+  isHinted: boolean;
+  hiddenForFlight: boolean;
+  pulseKey?: string;
+  isGuideTarget: boolean;
+  isDimmedByGuide: boolean;
+  isGuideGenerator: boolean;
+  cooldownRemainSec: number;
+}> = React.memo(({
+  idx,
+  cell,
+  cellW,
+  cellH,
+  boosterX2,
+  isSelected,
+  isDragSource,
+  isHover,
+  hoverCanMerge,
+  isMatchedByOrder,
+  isHinted,
+  hiddenForFlight,
+  pulseKey,
+  isGuideTarget,
+  isDimmedByGuide,
+  isGuideGenerator,
+  cooldownRemainSec,
+}) => {
+  const { col, row } = indexToCoord(idx);
+  const isLight = (col + row) % 2 === 0;
+
+  return (
+    <View
+      style={[
+        styles.cell,
+        {
+          width: cellW,
+          height: cellH,
+          left: col * cellW,
+          top: row * cellH,
+          backgroundColor: isLight ? '#8BB6EA' : '#78A3DC',
+        },
+        isGuideTarget && (isGuideGenerator ? styles.guideCellGenBg : styles.guideCellChainBg),
+        isDimmedByGuide && styles.guideDimmedCell,
+        isSelected && styles.selectedCell,
+        isHover && (hoverCanMerge ? styles.hoverMergeCell : styles.hoverSwapCell),
+      ]}
+    >
+      {isGuideTarget ? <GuideHighlightRing isGenerator={isGuideGenerator} /> : null}
+      {isSelected ? <SelectionBrackets width={cellW} height={cellH} /> : null}
+      {cell && !isDragSource ? (
+        <BoardTileContent
+          cell={cell}
+          cellW={cellW}
+          cellH={cellH}
+          boosterX2={boosterX2}
+          isMatchedByOrder={isMatchedByOrder}
+          isHinted={isHinted}
+          isSelected={isSelected}
+          hiddenForFlight={hiddenForFlight}
+          pulseKey={pulseKey}
+          cooldownRemainSec={cooldownRemainSec}
+        />
+      ) : null}
+    </View>
+  );
+});
+
+export const MergeBoard: React.FC<MergeBoardProps> = React.memo(({
   board,
   orders,
   selectedIndex,
@@ -344,10 +420,18 @@ export const MergeBoard: React.FC<MergeBoardProps> = ({
   const [meteors, setMeteors] = useState<Array<SpawnMeteor & { arrived?: boolean }>>([]);
   const handledEventIdRef = useRef<string | undefined>(undefined);
 
+  // Only tick every second when at least one generator is actually in cooldown
+  const hasCoolingGenerator = useMemo(
+    () => board.some((c) => Boolean(c?.cooldownUntil)),
+    [board]
+  );
+
   useEffect(() => {
+    if (!hasCoolingGenerator) return;
+    setNowMs(Date.now());
     const id = setInterval(() => setNowMs(Date.now()), 1000);
     return () => clearInterval(id);
-  }, []);
+  }, [hasCoolingGenerator]);
 
   useEffect(() => {
     if (!lastEventId || lastEventId === handledEventIdRef.current) return;
@@ -375,7 +459,7 @@ export const MergeBoard: React.FC<MergeBoardProps> = ({
         variant: boosterX2 ? 'lucky' : 'gold',
         arrived: false,
       };
-      setMeteors((prev) => [...prev.slice(-7), newMeteor]);
+      setMeteors((prev) => [...prev.slice(-4), newMeteor]);
     }
   }, [lastEventId, lastEventKind, lastEventFromIndex, lastEventIndex, lastEventItemId, cellW, cellH, boosterX2]);
 
@@ -529,10 +613,8 @@ export const MergeBoard: React.FC<MergeBoardProps> = ({
             },
           ]}
         >
-          {/* Alternating sky-blue checkerboard background */}
+          {/* Alternating sky-blue checkerboard background (memoized per slot) */}
           {board.map((cell, idx) => {
-            const { col, row } = indexToCoord(idx);
-            const isLight = (col + row) % 2 === 0;
             const isSelected = selectedIndex === idx;
             const isDragSource = dragIndex === idx;
             const isHover = hoverIndex === idx && dragIndex !== null && dragIndex !== idx;
@@ -543,49 +625,38 @@ export const MergeBoard: React.FC<MergeBoardProps> = ({
                 ? lastEventId
                 : undefined;
             const hiddenForFlight = inFlightTargets.has(idx);
-
             const isGuideTarget = Boolean(guideHighlightIndices?.has(idx));
             const hasActiveGuide = Boolean(guideHighlightIndices && guideHighlightIndices.size > 0);
             const isDimmedByGuide = hasActiveGuide && !isGuideTarget;
             const isGuideGenerator = Boolean(
               isGuideTarget && cell && ITEMS[cell.itemId]?.isGenerator
             );
+            const cooldownRemainSec =
+              cell?.cooldownUntil && nowMs < cell.cooldownUntil
+                ? Math.max(1, Math.ceil((cell.cooldownUntil - nowMs) / 1000))
+                : 0;
 
             return (
-              <View
+              <BoardCellSlot
                 key={`cell_${idx}`}
-                style={[
-                  styles.cell,
-                  {
-                    width: cellW,
-                    height: cellH,
-                    left: col * cellW,
-                    top: row * cellH,
-                    backgroundColor: isLight ? '#8BB6EA' : '#78A3DC',
-                  },
-                  isGuideTarget && (isGuideGenerator ? styles.guideCellGenBg : styles.guideCellChainBg),
-                  isDimmedByGuide && styles.guideDimmedCell,
-                  isSelected && styles.selectedCell,
-                  isHover && (hoverCanMerge ? styles.hoverMergeCell : styles.hoverSwapCell),
-                ]}
-              >
-                {isGuideTarget ? <GuideHighlightRing isGenerator={isGuideGenerator} /> : null}
-                {isSelected ? <SelectionBrackets width={cellW} height={cellH} /> : null}
-                {cell && !isDragSource ? (
-                  <BoardTileContent
-                    cell={cell}
-                    cellW={cellW}
-                    cellH={cellH}
-                    boosterX2={boosterX2}
-                    isMatchedByOrder={matchedIndices.has(idx)}
-                    isHinted={hintSet.has(idx)}
-                    isSelected={isSelected}
-                    hiddenForFlight={hiddenForFlight}
-                    pulseKey={pulseKey}
-                    nowMs={nowMs}
-                  />
-                ) : null}
-              </View>
+                idx={idx}
+                cell={cell}
+                cellW={cellW}
+                cellH={cellH}
+                boosterX2={boosterX2}
+                isSelected={isSelected}
+                isDragSource={isDragSource}
+                isHover={isHover}
+                hoverCanMerge={isHover && Boolean(hoverCanMerge)}
+                isMatchedByOrder={matchedIndices.has(idx)}
+                isHinted={hintSet.has(idx)}
+                hiddenForFlight={hiddenForFlight}
+                pulseKey={pulseKey}
+                isGuideTarget={isGuideTarget}
+                isDimmedByGuide={isDimmedByGuide}
+                isGuideGenerator={isGuideGenerator}
+                cooldownRemainSec={cooldownRemainSec}
+              />
             );
           })}
 
@@ -632,7 +703,7 @@ export const MergeBoard: React.FC<MergeBoardProps> = ({
       </View>
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   outerFrame: {

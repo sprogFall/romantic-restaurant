@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ImageBackground,
   Platform,
@@ -114,9 +114,38 @@ function GameScreen() {
     return () => clearTimeout(t);
   }, [guideTargetId]);
 
-  const guideHighlightIndices = guideTargetId
-    ? getGuideHighlightIndices(board, guideTargetId)
-    : undefined;
+  const guideTargetIdRef = useRef<string | null>(null);
+  guideTargetIdRef.current = guideTargetId;
+
+  const guideHighlightIndices = useMemo(
+    () => (guideTargetId ? getGuideHighlightIndices(board, guideTargetId) : undefined),
+    [board, guideTargetId]
+  );
+
+  const handleTapCell = useCallback(
+    (idx: number) => {
+      if (guideTargetIdRef.current) setGuideTargetId(null);
+      tapCell(idx);
+    },
+    [tapCell]
+  );
+
+  const handleDropCell = useCallback(
+    (from: number, to: number) => {
+      if (guideTargetIdRef.current) setGuideTargetId(null);
+      dropCell(from, to);
+    },
+    [dropCell]
+  );
+
+  const handleInspectItem = useCallback((id: string) => {
+    setGuideTargetId(null);
+    setGuideItemId(id);
+  }, []);
+
+  const handleOpenAdventure = useCallback(() => setAdventureOpen(true), []);
+  const handleOpenSleigh = useCallback(() => setSleighOpen(true), []);
+  const handleOpenPass = useCallback(() => setPassOpen(true), []);
 
   // Maximize playable board edge-to-edge horizontally and stretch cleanly vertically
   const shellWidth = Math.min(width, 460);
@@ -165,13 +194,10 @@ function GameScreen() {
             eventEnergy={eventEnergy}
             eventTokens={eventTokens}
             onDeliverOrder={deliverOrder}
-            onInspectItem={(id) => {
-              setGuideTargetId(null);
-              setGuideItemId(id);
-            }}
-            onOpenAdventure={() => setAdventureOpen(true)}
-            onOpenSleigh={() => setSleighOpen(true)}
-            onOpenPass={() => setPassOpen(true)}
+            onInspectItem={handleInspectItem}
+            onOpenAdventure={handleOpenAdventure}
+            onOpenSleigh={handleOpenSleigh}
+            onOpenPass={handleOpenPass}
           />
 
           <View
@@ -194,14 +220,8 @@ function GameScreen() {
               lastEventIndex={lastEvent?.index}
               lastEventFromIndex={lastEvent?.fromIndex}
               lastEventItemId={lastEvent?.itemId}
-              onTapCell={(idx) => {
-                if (guideTargetId) setGuideTargetId(null);
-                tapCell(idx);
-              }}
-              onDropCell={(from, to) => {
-                if (guideTargetId) setGuideTargetId(null);
-                dropCell(from, to);
-              }}
+              onTapCell={handleTapCell}
+              onDropCell={handleDropCell}
             />
           </View>
 

@@ -1,8 +1,7 @@
 import React, { useEffect, useRef } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Animated, {
   Easing,
-  runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
@@ -31,93 +30,51 @@ interface SpawnMeteorOverlayProps {
   onComplete: (id: string) => void;
 }
 
-const HEAD_ARRIVE_MS = 380;
-const TAIL_FINISH_MS = 170;
-const IMPACT_DURATION_MS = 460;
-const MAX_TAIL_LAG = 0.38;
+// Snappy timings keep rapid tapping responsive and minimize concurrent overlays
+const HEAD_ARRIVE_MS = 300;
+const TAIL_FINISH_MS = 120;
+const IMPACT_DURATION_MS = 320;
+const MAX_TAIL_LAG = 0.34;
 
+// 5 well-spaced glowing comet orbs (half the GPU worklets, equally smooth arc!)
 const TRAIL_STEPS = [
-  { lag: 0.025, sizeFactor: 1.0, opacity: 0.96 },
-  { lag: 0.055, sizeFactor: 0.92, opacity: 0.90 },
-  { lag: 0.088, sizeFactor: 0.84, opacity: 0.84 },
-  { lag: 0.122, sizeFactor: 0.76, opacity: 0.78 },
-  { lag: 0.158, sizeFactor: 0.68, opacity: 0.70 },
-  { lag: 0.196, sizeFactor: 0.60, opacity: 0.62 },
-  { lag: 0.236, sizeFactor: 0.52, opacity: 0.54 },
-  { lag: 0.278, sizeFactor: 0.44, opacity: 0.44 },
-  { lag: 0.322, sizeFactor: 0.36, opacity: 0.34 },
-  { lag: 0.368, sizeFactor: 0.28, opacity: 0.24 },
+  { lag: 0.04, sizeFactor: 1.0, opacity: 0.94 },
+  { lag: 0.10, sizeFactor: 0.84, opacity: 0.82 },
+  { lag: 0.17, sizeFactor: 0.68, opacity: 0.68 },
+  { lag: 0.24, sizeFactor: 0.52, opacity: 0.50 },
+  { lag: 0.31, sizeFactor: 0.36, opacity: 0.30 },
 ];
 
-const SPARK_ANGLES = [0, 60, 120, 180, 240, 300].map((deg) => (deg * Math.PI) / 180);
+const SPARK_ANGLES = [30, 120, 210, 300].map((deg) => (deg * Math.PI) / 180);
 
 const PALETTES = {
   gold: {
     headCore: '#FFFFFF',
-    headHalo: 'rgba(253, 224, 71, 0.75)',
-    headOuter: 'rgba(251, 146, 60, 0.36)',
-    tail: [
-      '#FFFDF0',
-      '#FEF9C3',
-      '#FDE047',
-      '#FCD34D',
-      '#FBBF24',
-      '#FB923C',
-      '#FB923C',
-      '#F97316',
-      '#F59E0B',
-      '#EA580C',
-    ],
+    headHalo: 'rgba(253, 224, 71, 0.85)',
+    headOuter: 'rgba(251, 146, 60, 0.38)',
+    tail: ['#FFFDF0', '#FDE047', '#FBBF24', '#FB923C', '#F97316'],
     ring: '#FEF08A',
-    ringGlow: 'rgba(251, 191, 36, 0.55)',
-    cellFlashBg: 'rgba(254, 240, 138, 0.36)',
-    cellFlashBorder: '#FFFFFF',
+    cellFlashBg: 'rgba(254, 240, 138, 0.34)',
     spark: '#FFFBEB',
     sparkAccent: '#F59E0B',
   },
   lucky: {
     headCore: '#FFFFFF',
-    headHalo: 'rgba(244, 114, 182, 0.78)',
+    headHalo: 'rgba(244, 114, 182, 0.85)',
     headOuter: 'rgba(56, 189, 248, 0.38)',
-    tail: [
-      '#FFFFFF',
-      '#FCE7F3',
-      '#F9A8D4',
-      '#F472B6',
-      '#FDE047',
-      '#38BDF8',
-      '#38BDF8',
-      '#818CF8',
-      '#A78BFA',
-      '#C084FC',
-    ],
+    tail: ['#FFFFFF', '#F9A8D4', '#FDE047', '#38BDF8', '#A78BFA'],
     ring: '#FDE047',
-    ringGlow: 'rgba(244, 114, 182, 0.6)',
-    cellFlashBg: 'rgba(253, 224, 71, 0.35)',
-    cellFlashBorder: '#FDF2F8',
+    cellFlashBg: 'rgba(253, 224, 71, 0.34)',
     spark: '#FFFFFF',
     sparkAccent: '#EC4899',
   },
   frost: {
     headCore: '#FFFFFF',
-    headHalo: 'rgba(125, 211, 252, 0.80)',
+    headHalo: 'rgba(125, 211, 252, 0.85)',
     headOuter: 'rgba(253, 224, 71, 0.34)',
-    tail: [
-      '#FFFFFF',
-      '#E0F2FE',
-      '#BAE6FD',
-      '#7DD3FC',
-      '#FEF08A',
-      '#38BDF8',
-      '#38BDF8',
-      '#0EA5E9',
-      '#0284C7',
-      '#6366F1',
-    ],
+    tail: ['#FFFFFF', '#BAE6FD', '#7DD3FC', '#38BDF8', '#6366F1'],
     ring: '#E0F2FE',
-    ringGlow: 'rgba(56, 189, 248, 0.58)',
-    cellFlashBg: 'rgba(224, 242, 254, 0.36)',
-    cellFlashBorder: '#FFFFFF',
+    cellFlashBg: 'rgba(224, 242, 254, 0.34)',
     spark: '#FFFFFF',
     sparkAccent: '#38BDF8',
   },
@@ -140,7 +97,7 @@ function bezierPoint(
   };
 }
 
-/** 4-point star sparkle built from two crisp tapered bars (zero SVG overhead) */
+/** 4-point star sparkle built from two crisp tapered bars (zero SVG/shadow overhead) */
 const StarSparkle: React.FC<{ size: number; color: string; coreColor?: string }> = React.memo(
   ({ size, color, coreColor = '#FFFFFF' }) => (
     <View style={[styles.starWrap, { width: size, height: size }]} pointerEvents="none">
@@ -189,23 +146,27 @@ const TrailOrb: React.FC<{
   endY: number;
 }> = React.memo(
   ({ progress, lag, baseSize, baseOpacity, color, startX, startY, ctrlX, ctrlY, endX, endY }) => {
+    const half = baseSize / 2;
     const animStyle = useAnimatedStyle(() => {
       const p = progress.value;
-      const headU = Math.min(1, p);
-      const u = Math.max(0, Math.min(1, p - lag));
-      const pt = bezierPoint(u, startX, startY, ctrlX, ctrlY, endX, endY);
+      const headU = p > 1 ? 1 : p;
+      const rawU = p - lag;
+      const u = rawU <= 0 ? 0 : rawU >= 1 ? 1 : rawU;
       const gap = headU - u;
-      // Show only once meteor has left origin, and smoothly zip/fade into target on arrival
-      const visibility = p <= 0.01 || gap <= 0.004 ? 0 : Math.min(1, gap / (lag * 0.55));
+      if (p <= 0.01 || gap <= 0.005) {
+        return { opacity: 0 };
+      }
+      const pt = bezierPoint(u, startX, startY, ctrlX, ctrlY, endX, endY);
+      const visibility = Math.min(1, gap / (lag * 0.55));
       const startFade = Math.min(1, u * 6);
       const scale = 0.55 + 0.55 * (1 - Math.max(0, p - 1) / MAX_TAIL_LAG);
 
       return {
         opacity: baseOpacity * visibility * (0.25 + 0.75 * startFade),
         transform: [
-          { translateX: pt.x - baseSize / 2 },
-          { translateY: pt.y - baseSize / 2 },
-          { scale: Math.max(0.2, scale) },
+          { translateX: pt.x - half },
+          { translateY: pt.y - half },
+          { scale: scale < 0.2 ? 0.2 : scale },
         ],
       };
     });
@@ -218,7 +179,7 @@ const TrailOrb: React.FC<{
           {
             width: baseSize,
             height: baseSize,
-            borderRadius: baseSize / 2,
+            borderRadius: half,
             backgroundColor: color,
           },
           animStyle,
@@ -239,22 +200,20 @@ const ImpactSpark: React.FC<{
 }> = React.memo(({ impact, angle, endX, endY, radius, color, accentColor }) => {
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
-  const size = 9;
+  const size = 8;
 
   const animStyle = useAnimatedStyle(() => {
     const v = impact.value;
-    if (v <= 0 || v >= 1) {
-      return { opacity: 0 };
-    }
-    const dist = radius * (0.25 + 0.95 * v);
-    const fade = v < 0.25 ? v / 0.25 : 1 - (v - 0.25) / 0.75;
+    if (v <= 0 || v >= 1) return { opacity: 0 };
+    const dist = radius * (0.25 + 0.9 * v);
+    const fade = v < 0.25 ? v * 4 : 1 - (v - 0.25) / 0.75;
     return {
       opacity: fade,
       transform: [
-        { translateX: endX + cos * dist - size / 2 },
-        { translateY: endY + sin * dist - size / 2 },
-        { rotate: `${45 + v * 90}deg` },
-        { scale: 1.15 - 0.5 * v },
+        { translateX: endX + cos * dist - 4 },
+        { translateY: endY + sin * dist - 4 },
+        { rotate: `${45 + v * 75}deg` },
+        { scale: 1.1 - 0.45 * v },
       ],
     };
   });
@@ -278,10 +237,11 @@ const ImpactSpark: React.FC<{
 
 const MeteorFlightItem: React.FC<{
   meteor: SpawnMeteor;
+  lightweight: boolean;
   renderIcon: (itemId: string, size: number) => React.ReactNode;
   onArrive?: (id: string, targetIndex: number) => void;
   onComplete: (id: string) => void;
-}> = ({ meteor, renderIcon, onArrive, onComplete }) => {
+}> = React.memo(({ meteor, lightweight, renderIcon, onArrive, onComplete }) => {
   const { startX, startY, endX, endY, iconSize, cellW, cellH, variant = 'gold' } = meteor;
   const palette = PALETTES[variant];
 
@@ -289,18 +249,16 @@ const MeteorFlightItem: React.FC<{
   const dy = endY - startY;
   const dist = Math.hypot(dx, dy);
 
-  // Graceful parabolic arc curving upward; add subtle side bow for vertical shots
   const sideBow =
     Math.abs(dx) < cellW * 0.75
       ? (startX > endX ? -1 : startX < endX ? 1 : startX > cellW * 3 ? -1 : 1) *
-        Math.min(44, Math.max(24, dist * 0.24))
+        Math.min(40, Math.max(22, dist * 0.22))
       : 0;
-  const lift = Math.min(104, Math.max(54, dist * 0.42));
+  const lift = Math.min(96, Math.max(50, dist * 0.38));
   const ctrlX = (startX + endX) / 2 + sideBow;
   const ctrlY = Math.min(startY, endY) - lift;
 
   const progress = useSharedValue(0);
-  const launch = useSharedValue(0);
   const impact = useSharedValue(0);
   const arrivedRef = useRef(false);
 
@@ -316,139 +274,76 @@ const MeteorFlightItem: React.FC<{
       onComplete(meteor.id);
     };
 
-    // Origin launch ring pop
-    launch.value = withTiming(1, { duration: 300, easing: Easing.out(Easing.cubic) });
-
-    // Sweeping comet head + tail along Bézier arc:
     // Head hits 1.0 at exactly HEAD_ARRIVE_MS, then tail zips cleanly into target
     progress.value = withSequence(
       withTiming(1, { duration: HEAD_ARRIVE_MS, easing: Easing.out(Easing.quad) }),
       withTiming(1 + MAX_TAIL_LAG, { duration: TAIL_FINISH_MS, easing: Easing.out(Easing.quad) })
     );
 
-    // Landing shockwave & cell spotlight triggered as head arrives
+    // Landing shockwave triggered as head arrives
     impact.value = withDelay(
-      HEAD_ARRIVE_MS - 15,
+      HEAD_ARRIVE_MS - 12,
       withTiming(1, { duration: IMPACT_DURATION_MS, easing: Easing.out(Easing.cubic) })
     );
 
-    // Reveal the real cell item right when the comet head touches down
     const arriveTimer = setTimeout(notifyArrive, HEAD_ARRIVE_MS);
-    const doneTimer = setTimeout(notifyDone, HEAD_ARRIVE_MS + IMPACT_DURATION_MS + 40);
+    const doneTimer = setTimeout(notifyDone, HEAD_ARRIVE_MS + IMPACT_DURATION_MS + 30);
 
     return () => {
       clearTimeout(arriveTimer);
       clearTimeout(doneTimer);
     };
-  }, [impact, launch, meteor.id, meteor.targetIndex, onArrive, onComplete, progress]);
+  }, [impact, meteor.id, meteor.targetIndex, onArrive, onComplete, progress]);
 
-  // Subtle squash-pop on the flying icon near arrival
-  const headPulse = useSharedValue(0.42);
-  useEffect(() => {
-    headPulse.value = withSequence(
-      withTiming(1.16, { duration: Math.round(HEAD_ARRIVE_MS * 0.65), easing: Easing.out(Easing.back(1.6)) }),
-      withTiming(1.0, { duration: Math.round(HEAD_ARRIVE_MS * 0.35), easing: Easing.inOut(Easing.ease) })
-    );
-  }, [headPulse]);
-
-  const launchRingStyle = useAnimatedStyle(() => {
-    const v = launch.value;
-    const size = Math.max(cellW, cellH) * 0.92;
-    return {
-      opacity: v >= 1 ? 0 : (1 - v) * 0.9,
-      transform: [
-        { translateX: startX - size / 2 },
-        { translateY: startY - size / 2 },
-        { scale: 0.45 + 0.85 * v },
-      ],
-    };
-  });
-
+  // Unified head worklet (moves icon + glowing halo + star together in 1 transform!)
+  const headHalf = iconSize / 2;
   const headStyle = useAnimatedStyle(() => {
     const p = progress.value;
-    const u = Math.min(1, p);
+    if (p >= 1.03) return { opacity: 0 };
+    const u = p > 1 ? 1 : p;
     const pt = bezierPoint(u, startX, startY, ctrlX, ctrlY, endX, endY);
-    const hideAfterLand = p >= 1.03 ? 0 : 1;
+    // Smooth grow-in during first 65% of flight, settle to 1.0 on landing
+    const s = u < 0.65 ? 0.48 + (u / 0.65) * 0.66 : 1.14 - ((u - 0.65) / 0.35) * 0.14;
     return {
-      opacity: hideAfterLand,
+      opacity: 1,
       transform: [
-        { translateX: pt.x - iconSize / 2 },
-        { translateY: pt.y - iconSize / 2 },
-        { scale: headPulse.value },
+        { translateX: pt.x - headHalf },
+        { translateY: pt.y - headHalf },
+        { scale: s },
       ],
     };
   });
 
-  const headStarStyle = useAnimatedStyle(() => {
-    const p = progress.value;
-    const u = Math.min(1, p);
-    const pt = bezierPoint(u, startX, startY, ctrlX, ctrlY, endX, endY);
-    const fade = p >= 1.0 ? Math.max(0, 1 - (p - 1.0) / 0.14) : 1;
-    return {
-      opacity: fade,
-      transform: [
-        { translateX: pt.x - 17 },
-        { translateY: pt.y - 17 },
-        { rotate: `${u * 260}deg` },
-        { scale: 0.85 + 0.35 * Math.sin(u * Math.PI) },
-      ],
-    };
-  });
-
-  const landingFlashStyle = useAnimatedStyle(() => {
-    const v = impact.value;
-    if (v <= 0 || v >= 1) return { opacity: 0 };
-    const opacity = v < 0.2 ? v / 0.2 : 1 - (v - 0.2) / 0.8;
-    return {
-      opacity,
-      transform: [{ scale: 0.9 + 0.16 * Math.min(1, v * 3) }],
-    };
-  });
-
+  // Unified landing ring + soft spotlight flash
+  const ringSize = Math.max(cellW, cellH) * 0.94;
+  const ringHalf = ringSize / 2;
   const landingRingStyle = useAnimatedStyle(() => {
     const v = impact.value;
     if (v <= 0 || v >= 1) return { opacity: 0 };
-    const ringSize = Math.max(cellW, cellH) * 0.96;
     return {
-      opacity: (1 - v) * 0.95,
+      opacity: (1 - v) * 0.92,
       transform: [
-        { translateX: endX - ringSize / 2 },
-        { translateY: endY - ringSize / 2 },
-        { scale: 0.4 + 1.35 * v },
+        { translateX: endX - ringHalf },
+        { translateY: endY - ringHalf },
+        { scale: 0.42 + 1.25 * v },
       ],
     };
   });
 
-  const outerRingSize = Math.max(cellW, cellH) * 0.92;
-  const impactRingSize = Math.max(cellW, cellH) * 0.96;
-  const tailHeadBase = Math.max(16, Math.min(24, iconSize * 0.56));
-  const sparkRadius = Math.max(cellW, cellH) * 0.78;
+  const tailHeadBase = Math.max(15, Math.min(22, iconSize * 0.54));
+  const sparkRadius = Math.max(cellW, cellH) * 0.72;
+  const activeTrailSteps = lightweight ? TRAIL_STEPS.slice(0, 3) : TRAIL_STEPS;
 
   return (
     <View style={StyleSheet.absoluteFillObject} pointerEvents="none">
-      {/* Launch flash ring on generator */}
-      <Animated.View
-        pointerEvents="none"
-        style={[
-          styles.launchRing,
-          {
-            width: outerRingSize,
-            height: outerRingSize,
-            borderRadius: outerRingSize / 2,
-            borderColor: palette.ring,
-            backgroundColor: palette.ringGlow,
-          },
-          launchRingStyle,
-        ]}
-      />
-
-      {/* Curved shooting-star tail orbs (oldest drawn beneath head) */}
-      {TRAIL_STEPS.slice()
+      {/* Curved shooting-star tail orbs (no Android elevation shadow overhead!) */}
+      {activeTrailSteps
+        .slice()
         .reverse()
         .map((step, revIdx) => {
-          const idx = TRAIL_STEPS.length - 1 - revIdx;
+          const idx = activeTrailSteps.length - 1 - revIdx;
           const color = palette.tail[Math.min(idx, palette.tail.length - 1)];
-          const orbSize = Math.max(5, tailHeadBase * step.sizeFactor);
+          const orbSize = Math.max(6, tailHeadBase * step.sizeFactor);
           return (
             <TrailOrb
               key={idx}
@@ -467,65 +362,42 @@ const MeteorFlightItem: React.FC<{
           );
         })}
 
-      {/* Destination cell spotlight flash on impact */}
-      <Animated.View
-        pointerEvents="none"
-        style={[
-          styles.landingCellFlash,
-          {
-            width: cellW + 2,
-            height: cellH + 2,
-            left: endX - (cellW + 2) / 2,
-            top: endY - (cellH + 2) / 2,
-            backgroundColor: palette.cellFlashBg,
-            borderColor: palette.cellFlashBorder,
-          },
-          landingFlashStyle,
-        ]}
-      />
-
-      {/* Expanding shockwave ring on impact */}
+      {/* Expanding shockwave ring + soft golden fill on touchdown */}
       <Animated.View
         pointerEvents="none"
         style={[
           styles.impactRing,
           {
-            width: impactRingSize,
-            height: impactRingSize,
-            borderRadius: impactRingSize / 2,
+            width: ringSize,
+            height: ringSize,
+            borderRadius: ringHalf,
             borderColor: palette.ring,
+            backgroundColor: palette.cellFlashBg,
           },
           landingRingStyle,
         ]}
       />
 
-      {/* 6 radial landing diamond sparkles */}
-      {SPARK_ANGLES.map((angle, idx) => (
-        <ImpactSpark
-          key={idx}
-          impact={impact}
-          angle={angle}
-          endX={endX}
-          endY={endY}
-          radius={sparkRadius}
-          color={palette.spark}
-          accentColor={palette.sparkAccent}
-        />
-      ))}
+      {/* 4 radial landing sparkles (skipped when 4+ meteors fly concurrently for locked 60fps) */}
+      {!lightweight
+        ? SPARK_ANGLES.map((angle, idx) => (
+            <ImpactSpark
+              key={idx}
+              impact={impact}
+              angle={angle}
+              endX={endX}
+              endY={endY}
+              radius={sparkRadius}
+              color={palette.spark}
+              accentColor={palette.sparkAccent}
+            />
+          ))
+        : null}
 
-      {/* Glowing rotating star core leading the meteor */}
-      <Animated.View pointerEvents="none" style={[styles.headStar, headStarStyle]}>
-        <StarSparkle size={34} color={palette.ring} coreColor={palette.headCore} />
-      </Animated.View>
-
-      {/* Flying spawned item wrapped in luminous halo */}
+      {/* Unified flying item + luminous halo + star glint */}
       <Animated.View
         pointerEvents="none"
-        style={[
-          styles.headItem,
-          { width: iconSize, height: iconSize },
-          headStyle,
-        ]}
+        style={[styles.headItem, { width: iconSize, height: iconSize }, headStyle]}
       >
         <View
           style={[
@@ -539,34 +411,36 @@ const MeteorFlightItem: React.FC<{
             },
           ]}
         />
+        <View style={styles.headStarPin}>
+          <StarSparkle size={22} color={palette.ring} coreColor={palette.headCore} />
+        </View>
         {renderIcon(meteor.itemId, iconSize)}
       </Animated.View>
     </View>
   );
-};
+});
 
-export const SpawnMeteorOverlay: React.FC<SpawnMeteorOverlayProps> = ({
-  meteors,
-  renderIcon,
-  onArrive,
-  onComplete,
-}) => {
-  if (meteors.length === 0) return null;
+export const SpawnMeteorOverlay: React.FC<SpawnMeteorOverlayProps> = React.memo(
+  ({ meteors, renderIcon, onArrive, onComplete }) => {
+    if (meteors.length === 0) return null;
+    const lightweight = meteors.length >= 4;
 
-  return (
-    <View style={styles.overlay} pointerEvents="none">
-      {meteors.map((m) => (
-        <MeteorFlightItem
-          key={m.id}
-          meteor={m}
-          renderIcon={renderIcon}
-          onArrive={onArrive}
-          onComplete={onComplete}
-        />
-      ))}
-    </View>
-  );
-};
+    return (
+      <View style={styles.overlay} pointerEvents="none">
+        {meteors.map((m) => (
+          <MeteorFlightItem
+            key={m.id}
+            meteor={m}
+            lightweight={lightweight}
+            renderIcon={renderIcon}
+            onArrive={onArrive}
+            onComplete={onComplete}
+          />
+        ))}
+      </View>
+    );
+  }
+);
 
 const styles = StyleSheet.create({
   overlay: {
@@ -578,37 +452,6 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 0,
     top: 0,
-    ...Platform.select({
-      ios: {
-        shadowColor: '#FDE047',
-        shadowOpacity: 0.75,
-        shadowRadius: 6,
-        shadowOffset: { width: 0, height: 0 },
-      },
-      android: { elevation: 3 },
-      web: { boxShadow: '0 0 8px rgba(253, 224, 71, 0.8)' },
-    }),
-  },
-  launchRing: {
-    position: 'absolute',
-    left: 0,
-    top: 0,
-    borderWidth: 3,
-  },
-  landingCellFlash: {
-    position: 'absolute',
-    borderRadius: 10,
-    borderWidth: 2.5,
-    ...Platform.select({
-      ios: {
-        shadowColor: '#FDE047',
-        shadowOpacity: 0.85,
-        shadowRadius: 8,
-        shadowOffset: { width: 0, height: 0 },
-      },
-      android: { elevation: 5 },
-      web: { boxShadow: '0 0 14px rgba(253, 224, 71, 0.9)' },
-    }),
   },
   impactRing: {
     position: 'absolute',
@@ -627,15 +470,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  headStar: {
+  headStarPin: {
     position: 'absolute',
-    left: 0,
-    top: 0,
-    width: 34,
-    height: 34,
-    alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 4,
+    top: -4,
+    right: -4,
+    zIndex: 6,
   },
   headItem: {
     position: 'absolute',
