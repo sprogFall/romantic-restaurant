@@ -163,7 +163,14 @@ const BoardTileContent: React.FC<{
   const isCooling = cooldownRemainSec > 0;
   const remainSec = cooldownRemainSec;
   const isMaxLevel =
-    Boolean(def?.maxLevel && def.level >= def.maxLevel && !def.isGenerator && def.category !== 'coin' && def.category !== 'gem');
+    Boolean(
+      def?.maxLevel &&
+        def.level >= def.maxLevel &&
+        !def.isGenerator &&
+        def.category !== 'coin' &&
+        def.category !== 'gem' &&
+        def.category !== 'chest'
+    );
 
   return (
     <Animated.View
@@ -237,6 +244,13 @@ const BoardTileContent: React.FC<{
       {!cell.locked && isMatchedByOrder ? (
         <View style={styles.orderCheck} pointerEvents="none">
           <Ionicons name="checkmark-sharp" size={18} color="#FFFFFF" />
+        </View>
+      ) : null}
+
+      {/* Interactive treasure chest green "!" indicator (matches reference!) */}
+      {!cell.locked && def?.chestRewards ? (
+        <View style={styles.chestBadge} pointerEvents="none">
+          <Text style={styles.chestBadgeText}>!</Text>
         </View>
       ) : null}
 
@@ -992,6 +1006,25 @@ const styles = StyleSheet.create({
     borderColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  chestBadge: {
+    position: 'absolute',
+    top: -1,
+    right: -1,
+    width: 19,
+    height: 19,
+    borderRadius: 9.5,
+    backgroundColor: '#22C55E',
+    borderWidth: 1.8,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chestBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '900',
+    lineHeight: 14,
   },
   collectDot: {
     position: 'absolute',

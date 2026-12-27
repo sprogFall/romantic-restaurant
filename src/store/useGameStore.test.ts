@@ -72,4 +72,20 @@ describe('useGameStore', () => {
     expect(after.totalOrdersCompleted).toBe(prevDone + 1);
     expect(after.orders.length).toBe(state.orders.length);
   });
+
+  it('opens a red treasure chest for coins, gems, and energy', () => {
+    const state = useGameStore.getState();
+    const chestIdx = state.board.findIndex((c) => c?.itemId === 'gift_chest');
+    expect(chestIdx).toBeGreaterThanOrEqual(0);
+    const prevCoins = state.coins;
+    const prevGems = state.gems;
+    const prevEnergy = state.energy;
+
+    useGameStore.getState().tapCell(chestIdx);
+    const after = useGameStore.getState();
+    expect(after.board[chestIdx]).toBeNull();
+    expect(after.coins).toBe(prevCoins + 35);
+    expect(after.gems).toBe(prevGems + 6);
+    expect(after.energy).toBeGreaterThan(prevEnergy);
+  });
 });

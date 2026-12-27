@@ -310,6 +310,11 @@ const ORDER_POOL: Array<{
   { itemId: 'beach_4', minLevel: 2, coinValue: 68, xpValue: 10 },
   { itemId: 'shell_2', minLevel: 1, coinValue: 22, xpValue: 5 },
   { itemId: 'shell_3', minLevel: 2, coinValue: 42, xpValue: 8 },
+  { itemId: 'seafood_2', minLevel: 1, coinValue: 28, xpValue: 5 },
+  { itemId: 'seafood_3', minLevel: 1, coinValue: 52, xpValue: 9 },
+  { itemId: 'seafood_4', minLevel: 2, coinValue: 82, xpValue: 13 },
+  { itemId: 'pet_2', minLevel: 1, coinValue: 32, xpValue: 6 },
+  { itemId: 'pet_3', minLevel: 2, coinValue: 64, xpValue: 10 },
 ];
 
 const CUSTOMER_ROTATION: Array<'leo' | 'maya' | 'nora'> = ['leo', 'maya', 'nora'];
@@ -435,6 +440,8 @@ export function getGeneratorForItem(itemId: string): string | null {
   if (def.category === 'coffee' || def.category === 'coin') return 'gen_coffee';
   if (def.category === 'bakery') return 'gen_bakery';
   if (def.category === 'beach' || def.category === 'shell' || def.category === 'gem') return 'gen_beach';
+  if (def.category === 'seafood') return 'gen_seafood';
+  if (def.category === 'pet' || def.category === 'chest') return 'gen_pet';
   return null;
 }
 

@@ -40,6 +40,22 @@ export const ITEM_IMAGES: Record<string, ImageSourcePropType> = {
   gen_coffee: require('../../assets/items/gen_coffee.png'),
   gen_bakery: require('../../assets/items/gen_bakery.png'),
   gen_beach: require('../../assets/items/gen_beach.png'),
+
+  seafood_1: require('../../assets/items/seafood_1.png'),
+  seafood_2: require('../../assets/items/seafood_2.png'),
+  seafood_3: require('../../assets/items/seafood_3.png'),
+  seafood_4: require('../../assets/items/seafood_4.png'),
+  seafood_5: require('../../assets/items/seafood_5.png'),
+  gen_seafood: require('../../assets/items/gen_seafood.png'),
+
+  pet_1: require('../../assets/items/pet_1.png'),
+  pet_2: require('../../assets/items/pet_2.png'),
+  pet_3: require('../../assets/items/pet_3.png'),
+  pet_4: require('../../assets/items/pet_4.png'),
+  pet_5: require('../../assets/items/pet_5.png'),
+  gen_pet: require('../../assets/items/gen_pet.png'),
+  gen_orange: require('../../assets/items/gen_orange.png'),
+  gift_chest: require('../../assets/items/gift_chest.png'),
 };
 
 export const UI_IMAGES = {

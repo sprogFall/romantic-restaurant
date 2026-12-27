@@ -184,8 +184,8 @@ export const ITEMS: Record<string, ItemDefinition> = {
   },
   beach_2: {
     id: 'beach_2',
-    name: '青蓝救生背心',
-    shortDesc: '轻便又安心的沙滩背心，合成兔耳游泳圈。',
+    name: '小黄鸭泳圈',
+    shortDesc: '呆萌可爱的充气小黄鸭泳圈，合成粉白条纹泳圈。',
     category: 'beach',
     level: 2,
     maxLevel: 6,
@@ -194,8 +194,8 @@ export const ITEMS: Record<string, ItemDefinition> = {
   },
   beach_3: {
     id: 'beach_3',
-    name: '粉兔耳泳圈',
-    shortDesc: '超上镜的粉色兔耳充气泳圈，合成经典救生圈。',
+    name: '粉白条纹泳圈',
+    shortDesc: '超上镜的糖果粉白充气泳圈，合成经典救生圈。',
     category: 'beach',
     level: 3,
     maxLevel: 6,
@@ -215,7 +215,7 @@ export const ITEMS: Record<string, ItemDefinition> = {
   beach_5: {
     id: 'beach_5',
     name: '夏日彩虹泳圈',
-    shortDesc: '阳光下闪闪发光的七彩泳圈，合成火烈鸟浮排。',
+    shortDesc: '阳光下闪闪发光的七彩泳圈，合成礼帽小黄鸭。',
     category: 'beach',
     level: 5,
     maxLevel: 6,
@@ -224,8 +224,8 @@ export const ITEMS: Record<string, ItemDefinition> = {
   },
   beach_6: {
     id: 'beach_6',
-    name: '梦幻火烈鸟浮排',
-    shortDesc: '度假风拉满的奢华火烈鸟泳圈（最高级）。',
+    name: '绅士礼帽小鸭',
+    shortDesc: '戴着礼帽和红领结的明星小黄鸭（最高级）。',
     category: 'beach',
     level: 6,
     maxLevel: 6,
@@ -331,6 +331,120 @@ export const ITEMS: Record<string, ItemDefinition> = {
     collectAmount: 8,
   },
 
+  // --- Seafood & Harbor Bistro Chain (Lv 1..5) ---
+  seafood_1: {
+    id: 'seafood_1',
+    name: '香脆海盐薯条',
+    shortDesc: '现炸金黄的红盒薯条，合成香煎三文鱼排。',
+    category: 'seafood',
+    level: 1,
+    maxLevel: 5,
+    nextId: 'seafood_2',
+    sellValue: 2,
+  },
+  seafood_2: {
+    id: 'seafood_2',
+    name: '香煎三文鱼排',
+    shortDesc: '石板嫩煎的挪威三文鱼，合成鲜虾意面。',
+    category: 'seafood',
+    level: 2,
+    maxLevel: 5,
+    nextId: 'seafood_3',
+    sellValue: 5,
+  },
+  seafood_3: {
+    id: 'seafood_3',
+    name: '鲜虾奶油意面',
+    shortDesc: '弹牙大虾裹满浓香酱汁，合成华夫早午餐。',
+    category: 'seafood',
+    level: 3,
+    maxLevel: 5,
+    nextId: 'seafood_4',
+    sellValue: 12,
+  },
+  seafood_4: {
+    id: 'seafood_4',
+    name: '黄金华夫套餐',
+    shortDesc: '配番茄蘸酱与鲜蔬的丰盛华夫饼，合成海鲜刺身盘。',
+    category: 'seafood',
+    level: 4,
+    maxLevel: 5,
+    nextId: 'seafood_5',
+    sellValue: 26,
+  },
+  seafood_5: {
+    id: 'seafood_5',
+    name: '豪华海鲜刺身盘',
+    shortDesc: '冰镇厚切三文鱼与海湾鲜虾拼盘（最高级）。',
+    category: 'seafood',
+    level: 5,
+    maxLevel: 5,
+    sellValue: 60,
+  },
+
+  // --- Harbor Puppies Chain (Lv 1..5) ---
+  pet_1: {
+    id: 'pet_1',
+    name: '垂耳巴吉度',
+    shortDesc: '慵懒可爱的长耳小狗，合成呆萌小巴哥。',
+    category: 'pet',
+    level: 1,
+    maxLevel: 5,
+    nextId: 'pet_2',
+    sellValue: 3,
+  },
+  pet_2: {
+    id: 'pet_2',
+    name: '呆萌小巴哥',
+    shortDesc: '歪头卖萌的奶油巴哥犬，合成微笑金毛犬。',
+    category: 'pet',
+    level: 2,
+    maxLevel: 5,
+    nextId: 'pet_3',
+    sellValue: 7,
+  },
+  pet_3: {
+    id: 'pet_3',
+    name: '微笑金毛犬',
+    shortDesc: '阳光暖心的海湾大金毛，合成酷酷哈士奇。',
+    category: 'pet',
+    level: 3,
+    maxLevel: 5,
+    nextId: 'pet_4',
+    sellValue: 15,
+  },
+  pet_4: {
+    id: 'pet_4',
+    name: '酷酷小哈士奇',
+    shortDesc: '活力满满的雪橇二哈，合成皇家小柯基。',
+    category: 'pet',
+    level: 4,
+    maxLevel: 5,
+    nextId: 'pet_5',
+    sellValue: 30,
+  },
+  pet_5: {
+    id: 'pet_5',
+    name: '皇家柯基萌犬',
+    shortDesc: '海港人气最高的短腿小柯基（最高级）。',
+    category: 'pet',
+    level: 5,
+    maxLevel: 5,
+    sellValue: 68,
+  },
+
+  // --- Interactive Treasure Chest ---
+  gift_chest: {
+    id: 'gift_chest',
+    name: '红金海港宝箱',
+    shortDesc: '点击立即开启，爆出 +35 金币、+6 宝石与 +15 体力！',
+    category: 'chest',
+    level: 1,
+    maxLevel: 1,
+    sellValue: 0,
+    chestRewards: { coins: 35, gems: 6, energy: 15 },
+  },
+
   // --- Generators ---
   gen_coffee: {
     id: 'gen_coffee',
@@ -401,6 +515,73 @@ export const ITEMS: Record<string, ItemDefinition> = {
       { itemId: 'shell_2', weight: 20 },
       { itemId: 'shell_3', weight: 7 },
       { itemId: 'gem_1', weight: 3 },
+    ],
+  },
+  gen_seafood: {
+    id: 'gen_seafood',
+    name: '海鲜牛皮纸袋',
+    shortDesc: '点击消耗体力产出薯条、三文鱼与海鲜大餐食材。',
+    category: 'generator',
+    level: 1,
+    sellValue: 0,
+    isGenerator: true,
+    maxCharges: 14,
+    cooldownSeconds: 45,
+    dropPool: [
+      { itemId: 'seafood_1', weight: 60 },
+      { itemId: 'seafood_2', weight: 28 },
+      { itemId: 'seafood_3', weight: 9 },
+      { itemId: 'coin_1', weight: 3 },
+    ],
+    boostedDropPool: [
+      { itemId: 'seafood_2', weight: 56 },
+      { itemId: 'seafood_3', weight: 31 },
+      { itemId: 'seafood_4', weight: 10 },
+      { itemId: 'coin_1', weight: 3 },
+    ],
+  },
+  gen_pet: {
+    id: 'gen_pet',
+    name: '海畔萌宠木屋',
+    shortDesc: '点击召唤可爱海港小狗，偶尔还会掉落惊喜宝箱！',
+    category: 'generator',
+    level: 1,
+    sellValue: 0,
+    isGenerator: true,
+    maxCharges: 10,
+    cooldownSeconds: 55,
+    dropPool: [
+      { itemId: 'pet_1', weight: 66 },
+      { itemId: 'pet_2', weight: 28 },
+      { itemId: 'gift_chest', weight: 6 },
+    ],
+    boostedDropPool: [
+      { itemId: 'pet_2', weight: 60 },
+      { itemId: 'pet_3', weight: 30 },
+      { itemId: 'gift_chest', weight: 10 },
+    ],
+  },
+  gen_orange: {
+    id: 'gen_orange',
+    name: '盆栽橘子树',
+    shortDesc: '挂满甜橙的招财小橘树，点击掉落甜点、金币与宝石！',
+    category: 'generator',
+    level: 1,
+    sellValue: 0,
+    isGenerator: true,
+    maxCharges: 8,
+    cooldownSeconds: 60,
+    dropPool: [
+      { itemId: 'bakery_3', weight: 40 },
+      { itemId: 'bakery_7', weight: 18 },
+      { itemId: 'coin_1', weight: 28 },
+      { itemId: 'gem_1', weight: 14 },
+    ],
+    boostedDropPool: [
+      { itemId: 'bakery_6', weight: 36 },
+      { itemId: 'bakery_7', weight: 26 },
+      { itemId: 'coin_pile', weight: 22 },
+      { itemId: 'gem_1', weight: 16 },
     ],
   },
 };
@@ -512,7 +693,7 @@ export function createCell(itemId: string, locked = false): BoardCell {
   };
 }
 
-/** Rich initial 7x9 board reminiscent of the sunny harbor reference layout */
+/** Rich initial 7x9 board closely echoing the lush Gossip Harbor reference layout */
 export function createInitialBoard(): BoardSlot[] {
   const board: BoardSlot[] = new Array(BOARD_SIZE).fill(null);
 
@@ -523,65 +704,74 @@ export function createInitialBoard(): BoardSlot[] {
     }
   };
 
-  // Top rows: light goodies & open space for effortless merging
-  place(0, 0, 'shell_3');
+  // Row 0: rainbow ring, cookies, corgi, gem, seafood bag, seafood platter, pearl shell
+  place(0, 0, 'beach_5');
   place(1, 0, 'bakery_3');
+  place(2, 0, 'pet_5');
   place(3, 0, 'gem_1');
-  place(4, 0, 'beach_1');
-  place(6, 0, 'coffee_3');
+  place(4, 0, 'gen_seafood');
+  place(5, 0, 'seafood_5');
+  place(6, 0, 'shell_5');
 
-  place(1, 1, 'bakery_6');
-  place(2, 1, 'bakery_1');
-  place(5, 1, 'bakery_1');
-  place(6, 1, 'coffee_3');
+  // Row 1: potted orange tree, orange cake, pug, teapot, iced tea
+  place(0, 1, 'gen_orange');
+  place(1, 1, 'bakery_7');
+  place(2, 1, 'pet_2');
+  place(3, 1, 'coffee_6');
+  place(4, 1, 'coffee_3');
 
-  // Middle rows: appetizing colorful items matching order targets + merge pairs
-  place(0, 2, 'shell_4');
-  place(1, 2, 'bakery_7');
-  place(2, 2, 'bakery_3');
-  place(3, 2, 'coin_pile');
-  place(4, 2, 'beach_4');
-  place(5, 2, 'beach_4');
-  place(6, 2, 'beach_5');
+  // Row 2: yellow rubber duck, red gift chest, iced tea, sliced bread, top-hat duck
+  place(0, 2, 'beach_2');
+  place(1, 2, 'gift_chest');
+  place(2, 2, 'coffee_3');
+  place(3, 2, 'bakery_2');
+  place(4, 2, 'beach_6');
 
+  // Row 3: pebbles, espresso, pink-striped ring, salmon, fries, coin pile, coin
   place(0, 3, 'shell_1');
-  place(1, 3, 'shell_2');
-  place(2, 3, 'coffee_4');
-  place(3, 3, 'coin_1');
-  place(4, 3, 'coin_1');
-  place(5, 3, 'coffee_6');
-  place(6, 3, 'bakery_2');
+  place(1, 3, 'coffee_2');
+  place(2, 3, 'beach_3');
+  place(3, 3, 'seafood_2');
+  place(4, 3, 'seafood_1');
+  place(5, 3, 'coin_pile');
+  place(6, 3, 'coin_1');
 
-  place(0, 4, 'bakery_8', true);
-  place(2, 4, 'bakery_4');
-  place(4, 4, 'bakery_5');
-  place(5, 4, 'beach_3');
-  place(6, 4, 'beach_2');
+  // Row 4: two-tier wedding cake, dough balls, beach tote, shrimp pasta, bread
+  place(0, 4, 'bakery_8');
+  place(2, 4, 'bakery_1');
+  place(3, 4, 'gen_beach');
+  place(5, 4, 'seafood_3');
+  place(6, 4, 'bakery_2');
 
-  // Lower rows: coffee / bakery / beach pairs + generators at easy thumb reach
-  place(0, 5, 'gem_1');
-  place(1, 5, 'coffee_4');
-  place(3, 5, 'coffee_2');
-  place(4, 5, 'coffee_2');
+  // Row 5: gem pile, coin, waffles, beach life ring, latte, coffee machine, caramel iced coffee
+  place(0, 5, 'gem_pile');
+  place(1, 5, 'coin_1');
+  place(2, 5, 'seafood_4');
+  place(3, 5, 'beach_4');
+  place(4, 5, 'coffee_4');
   place(5, 5, 'gen_coffee');
-  place(6, 5, 'gem_pile');
+  place(6, 5, 'coffee_5', true);
 
+  // Row 6: bagel sandwich, scallop, coffee beans x2, snorkel goggles, locked cake
   place(0, 6, 'bakery_4');
-  place(1, 6, 'shell_1');
+  place(1, 6, 'shell_2');
   place(2, 6, 'coffee_1');
   place(3, 6, 'coffee_1');
-  place(5, 6, 'coffee_5', true);
+  place(4, 6, 'beach_1');
+  place(6, 6, 'shell_4', true);
 
-  place(1, 7, 'shell_2');
+  // Row 7: red bakery basket, dough balls, golden conch, red-roof pet house
+  place(1, 7, 'shell_1');
   place(2, 7, 'gen_bakery');
-  place(4, 7, 'gen_beach');
-  place(5, 7, 'beach_1');
-  place(6, 7, 'shell_3', true);
+  place(4, 7, 'bakery_1');
+  place(5, 7, 'shell_3', true);
+  place(6, 7, 'gen_pet');
 
-  // Bottom corners left slightly open with a few starters
-  place(0, 8, 'bakery_2');
-  place(3, 8, 'shell_1');
-  place(4, 8, 'bakery_1');
+  // Row 8: adorable harbor puppies row (husky, golden retriever, basset) + starter items
+  place(0, 8, 'pet_4');
+  place(1, 8, 'pet_3');
+  place(2, 8, 'pet_1');
+  place(4, 8, 'bakery_3');
 
   return board;
 }

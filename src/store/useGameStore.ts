@@ -69,7 +69,7 @@ export type GameStore = PersistedGameState & TransientState & GameActions;
 
 function createDefaultPersistedState(): PersistedGameState {
   return {
-    version: 1,
+    version: 2,
     board: createInitialBoard(),
     storage: [],
     storageCapacity: INITIAL_STORAGE_CAPACITY,
@@ -166,6 +166,27 @@ export const useGameStore = create<GameStore>()(
         }
         const def = ITEMS[cell.itemId];
         if (!def) return;
+
+        // Treasure chest tap: burst coins + gems + energy!
+        if (!cell.locked && def.chestRewards) {
+          const nextBoard = [...s.board];
+          nextBoard[index] = null;
+          const { coins: cGain, gems: gGain, energy: eGain } = def.chestRewards;
+          const fb = makeFeedback(`🎁 开启宝箱 +${cGain}金 +${gGain}钻 +${eGain}体！`, 'gem');
+          playSfx('renovate', s.soundEnabled);
+          triggerHaptic('success', s.hapticsEnabled);
+          set({
+            board: nextBoard,
+            coins: s.coins + cGain,
+            gems: s.gems + gGain,
+            energy: Math.min(s.maxEnergy + 30, s.energy + eGain),
+            goalCoins: s.goalCoins + cGain,
+            selectedIndex: null,
+            feedbacks: [...s.feedbacks.slice(-4), fb],
+            lastEvent: { id: nextInstanceId('ev'), kind: 'collect', index, text: fb.text },
+          });
+          return;
+        }
 
         // If tapping an already selected collectible OR tapping a coin/gem directly, collect it!
         if (!cell.locked && def.collectType && def.collectAmount) {
@@ -604,6 +625,30 @@ export const useGameStore = create<GameStore>()(
     {
       name: 'romantic-harbor-save-v1',
       storage: createJSONStorage(() => debouncedAsyncStorage),
+      onRehydrateStorage: () => (state) => {
+        if (!state || state.version >= 2) return;
+        // Non-destructive v1 -> v2 upgrade: place new seafood/pet/orange generators + gift chest
+        const nextBoard = [...state.board];
+        const nextStorage = [...state.storage];
+        const welcomeItems = ['gen_seafood', 'gen_pet', 'gen_orange', 'gift_chest'];
+        for (const itemId of welcomeItems) {
+          const alreadyHas =
+            nextBoard.some((c) => c?.itemId === itemId) ||
+            nextStorage.some((c) => c.itemId === itemId);
+          if (alreadyHas) continue;
+          const emptyIdx = findNearestEmptyIndex(nextBoard, 31);
+          if (emptyIdx >= 0) {
+            nextBoard[emptyIdx] = createCell(itemId, false);
+          } else {
+            nextStorage.push(createCell(itemId, false));
+          }
+        }
+        useGameStore.setState({
+          version: 2,
+          board: nextBoard,
+          storage: nextStorage,
+        });
+      },
       partialize: (state): PersistedGameState => ({
         version: state.version,
         board: state.board,

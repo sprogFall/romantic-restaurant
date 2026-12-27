@@ -3,6 +3,9 @@ export type ItemCategory =
   | 'bakery'
   | 'beach'
   | 'shell'
+  | 'seafood'
+  | 'pet'
+  | 'chest'
   | 'coin'
   | 'gem'
   | 'generator';
@@ -18,6 +21,8 @@ export interface ItemDefinition {
   sellValue: number;
   collectType?: 'coins' | 'gems';
   collectAmount?: number;
+  /** Instant reward burst when tapping a treasure chest */
+  chestRewards?: { coins: number; gems: number; energy: number };
   isGenerator?: boolean;
   /** Pool of possible spawned item IDs with weights */
   dropPool?: Array<{ itemId: string; weight: number }>;
