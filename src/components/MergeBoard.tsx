@@ -77,8 +77,8 @@ const SelectionBrackets: React.FC<{ width: number; height: number }> = React.mem
     opacity: glowOpacity.value,
   }));
 
-  const arm = Math.max(10, Math.round(Math.min(width, height) * 0.25));
-  const thickness = 3.5;
+  const arm = Math.max(12, Math.round(Math.min(width, height) * 0.28));
+  const thickness = 4.5;
 
   return (
     <View style={styles.bracketContainer} pointerEvents="none">
@@ -177,6 +177,30 @@ const BoardTileContent: React.FC<{
       ]}
     >
       {isHinted && !cell.locked ? <View style={styles.hintGlow} /> : null}
+      {/* Radiant white-gold halo behind ready generators, matching reference */}
+      {!cell.locked && def?.isGenerator && !isCooling ? (
+        <View
+          style={[
+            styles.genAura,
+            { width: iconSize * 0.96, height: iconSize * 0.96, borderRadius: iconSize * 0.48 },
+          ]}
+          pointerEvents="none"
+        />
+      ) : null}
+      {/* Soft grounded 3D contact shadow beneath every unlocked board item */}
+      {!cell.locked ? (
+        <View
+          style={[
+            styles.contactShadow,
+            {
+              width: iconSize * 0.72,
+              height: Math.max(8, cellH * 0.2),
+              bottom: Math.max(3, cellH * 0.08),
+            },
+          ]}
+          pointerEvents="none"
+        />
+      ) : null}
       <Image
         source={ITEM_IMAGES[cell.itemId]}
         style={[
@@ -186,50 +210,42 @@ const BoardTileContent: React.FC<{
         resizeMode="contain"
       />
 
-      {/* Dusty cobweb overlay for locked items */}
+      {/* Delicate translucent cobweb veil for locked items */}
       {cell.locked ? (
         <View style={styles.cobwebOverlay} pointerEvents="none">
           <View style={styles.cobwebLineA} />
           <View style={styles.cobwebLineB} />
-          <View style={styles.lockPill}>
-            <Ionicons name="lock-closed" size={9} color="#FFFFFF" />
-          </View>
+          <View style={styles.cobwebLineC} />
+          <View style={styles.cobwebRing} />
         </View>
       ) : null}
 
-      {/* Generator ready lightning badge */}
+      {/* Generator ready glowing pink-magenta lightning bolt (matches reference!) */}
       {!cell.locked && def?.isGenerator && !isCooling ? (
         <View style={[styles.genBadge, boosterX2 && styles.genBadgeBoosted]}>
-          <Ionicons name="flash" size={10} color="#FFFFFF" />
+          <Ionicons name="flash" size={14} color={boosterX2 ? '#FDE047' : '#FFFFFF'} />
         </View>
       ) : null}
 
       {/* Generator cooldown badge */}
       {!cell.locked && def?.isGenerator && isCooling ? (
         <View style={styles.cooldownBadge}>
-          <Ionicons name="time" size={10} color="#FFFFFF" />
+          <Ionicons name="time" size={10} color="#FDE047" />
           <Text style={styles.cooldownText}>{remainSec}s</Text>
         </View>
       ) : null}
 
-      {/* Order-matched green checkmark badge */}
+      {/* Bold bright green 3D checkmark overlapping bottom-right (matches reference!) */}
       {!cell.locked && isMatchedByOrder ? (
-        <View style={styles.orderCheck}>
-          <Ionicons name="checkmark" size={11} color="#FFFFFF" />
+        <View style={styles.orderCheck} pointerEvents="none">
+          <Ionicons name="checkmark-sharp" size={18} color="#FFFFFF" />
         </View>
       ) : null}
 
-      {/* Max-level gold crown */}
+      {/* Max-level bright gold crown on bottom-left (matches reference!) */}
       {!cell.locked && isMaxLevel ? (
-        <View style={styles.crownBadge}>
-          <Ionicons name="trophy" size={9} color="#FFFFFF" />
-        </View>
-      ) : null}
-
-      {/* Collectible coin/gem subtle sparkle badge */}
-      {!cell.locked && def?.collectType ? (
-        <View style={styles.collectDot}>
-          <Text style={styles.collectDotText}>点</Text>
+        <View style={styles.crownBadge} pointerEvents="none">
+          <Ionicons name="trophy" size={11} color="#FEF08A" />
         </View>
       ) : null}
     </Animated.View>
@@ -545,7 +561,7 @@ export const MergeBoard: React.FC<MergeBoardProps> = ({
                     height: cellH,
                     left: col * cellW,
                     top: row * cellH,
-                    backgroundColor: isLight ? '#A8CDF6' : '#8EB7E9',
+                    backgroundColor: isLight ? '#8BB6EA' : '#78A3DC',
                   },
                   isGuideTarget && (isGuideGenerator ? styles.guideCellGenBg : styles.guideCellChainBg),
                   isDimmedByGuide && styles.guideDimmedCell,
@@ -620,22 +636,22 @@ export const MergeBoard: React.FC<MergeBoardProps> = ({
 
 const styles = StyleSheet.create({
   outerFrame: {
-    borderRadius: 12,
-    backgroundColor: '#D6A46E',
-    borderWidth: 2,
-    borderColor: '#FFF0C9',
+    borderRadius: 11,
+    backgroundColor: '#B5763E',
+    borderWidth: 2.5,
+    borderColor: '#E8BC84',
     alignSelf: 'center',
     ...Platform.select({
-      ios: { shadowColor: '#4A2B0D', shadowOpacity: 0.28, shadowRadius: 6, shadowOffset: { width: 0, height: 3 } },
-      android: { elevation: 5 },
-      web: { boxShadow: '0 3px 10px rgba(74,43,13,0.25)' },
+      ios: { shadowColor: '#4A2B0D', shadowOpacity: 0.34, shadowRadius: 6, shadowOffset: { width: 0, height: 3 } },
+      android: { elevation: 6 },
+      web: { boxShadow: '0 3px 12px rgba(74,43,13,0.34)' },
     }),
   },
   grid: {
-    borderRadius: 10,
+    borderRadius: 8,
     overflow: 'hidden',
     position: 'relative',
-    backgroundColor: '#7FA8DE',
+    backgroundColor: '#729BD4',
     ...Platform.select({
       web: {
         touchAction: 'none',
@@ -648,7 +664,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 0.5,
-    borderColor: 'rgba(255,255,255,0.18)',
+    borderColor: 'rgba(35, 72, 130, 0.14)',
   },
   guideWrap: {
     ...StyleSheet.absoluteFillObject,
@@ -719,20 +735,22 @@ const styles = StyleSheet.create({
   },
   selectionGlow: {
     position: 'absolute',
-    top: 3,
-    left: 3,
-    right: 3,
-    bottom: 3,
-    borderRadius: 10,
-    backgroundColor: 'rgba(255, 250, 195, 0.52)',
+    top: 2,
+    left: 2,
+    right: 2,
+    bottom: 2,
+    borderRadius: 9,
+    backgroundColor: 'rgba(56, 232, 255, 0.24)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(165, 243, 252, 0.55)',
   },
   corner: {
     position: 'absolute',
-    borderColor: '#FFFBEB',
+    borderColor: '#38E8FF',
     ...Platform.select({
-      ios: { shadowColor: '#F59E0B', shadowOpacity: 0.85, shadowRadius: 4, shadowOffset: { width: 0, height: 0 } },
-      android: { elevation: 4 },
-      web: { filter: 'drop-shadow(0 0 3px rgba(245, 158, 11, 0.85))' } as object,
+      ios: { shadowColor: '#0284C7', shadowOpacity: 0.95, shadowRadius: 4, shadowOffset: { width: 0, height: 1 } },
+      android: { elevation: 5 },
+      web: { filter: 'drop-shadow(0 1px 3px rgba(6, 95, 130, 0.9))' } as object,
     }),
   },
   cornerTL: {
@@ -783,96 +801,123 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: 'rgba(255, 245, 160, 0.72)',
   },
+  genAura: {
+    position: 'absolute',
+    backgroundColor: 'rgba(255, 255, 255, 0.24)',
+    borderWidth: 1.5,
+    borderColor: 'rgba(255, 255, 255, 0.42)',
+  },
+  contactShadow: {
+    position: 'absolute',
+    borderRadius: 99,
+    backgroundColor: 'rgba(20, 50, 100, 0.3)',
+  },
   lockedImg: {
-    opacity: 0.52,
+    opacity: 0.62,
   },
   cobwebOverlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(218, 210, 198, 0.42)',
+    backgroundColor: 'rgba(222, 206, 186, 0.28)',
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
   },
   cobwebLineA: {
     position: 'absolute',
-    width: '130%',
-    height: 1.5,
-    backgroundColor: 'rgba(255,255,255,0.72)',
-    transform: [{ rotate: '40deg' }],
+    width: '135%',
+    height: 1.2,
+    backgroundColor: 'rgba(255,255,255,0.62)',
+    transform: [{ rotate: '35deg' }],
   },
   cobwebLineB: {
     position: 'absolute',
-    width: '130%',
-    height: 1.5,
-    backgroundColor: 'rgba(255,255,255,0.72)',
-    transform: [{ rotate: '-40deg' }],
+    width: '135%',
+    height: 1.2,
+    backgroundColor: 'rgba(255,255,255,0.62)',
+    transform: [{ rotate: '-35deg' }],
   },
-  lockPill: {
+  cobwebLineC: {
     position: 'absolute',
-    bottom: 2,
-    right: 2,
-    width: 15,
-    height: 15,
-    borderRadius: 7.5,
-    backgroundColor: 'rgba(92, 74, 62, 0.85)',
-    alignItems: 'center',
-    justifyContent: 'center',
+    width: '120%',
+    height: 1,
+    backgroundColor: 'rgba(255,255,255,0.45)',
+    transform: [{ rotate: '85deg' }],
+  },
+  cobwebRing: {
+    width: '66%',
+    height: '66%',
+    borderRadius: 99,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.52)',
   },
   genBadge: {
     position: 'absolute',
-    right: 1,
-    bottom: 1,
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    backgroundColor: '#F59E0B',
-    borderWidth: 1.5,
+    right: -1,
+    bottom: -1,
+    width: 19,
+    height: 19,
+    borderRadius: 9.5,
+    backgroundColor: '#EC4899',
+    borderWidth: 1.8,
     borderColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
+    ...Platform.select({
+      ios: { shadowColor: '#9D174D', shadowOpacity: 0.5, shadowRadius: 3, shadowOffset: { width: 0, height: 1 } },
+      android: { elevation: 4 },
+      web: { boxShadow: '0 1px 4px rgba(157,23,77,0.5)' },
+    }),
   },
   genBadgeBoosted: {
-    backgroundColor: '#D946EF',
+    backgroundColor: '#9333EA',
     borderColor: '#FDE047',
   },
   cooldownBadge: {
     position: 'absolute',
-    bottom: 1,
+    top: 1,
+    right: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 1,
-    backgroundColor: 'rgba(30, 41, 59, 0.82)',
-    borderRadius: 8,
+    backgroundColor: 'rgba(30, 41, 59, 0.86)',
+    borderRadius: 9,
+    borderWidth: 1.2,
+    borderColor: '#FDE047',
     paddingHorizontal: 4,
     paddingVertical: 1,
   },
   cooldownText: {
     color: '#FFFFFF',
     fontSize: 8.5,
-    fontWeight: '800',
+    fontWeight: '900',
   },
   orderCheck: {
     position: 'absolute',
-    right: 1,
-    bottom: 1,
-    width: 17,
-    height: 17,
-    borderRadius: 8.5,
+    right: -1,
+    bottom: -1,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
     backgroundColor: '#22C55E',
-    borderWidth: 1.5,
+    borderWidth: 2,
     borderColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
+    ...Platform.select({
+      ios: { shadowColor: '#14532D', shadowOpacity: 0.45, shadowRadius: 3, shadowOffset: { width: 0, height: 1 } },
+      android: { elevation: 4 },
+      web: { boxShadow: '0 1px 5px rgba(20,83,45,0.45)' },
+    }),
   },
   crownBadge: {
     position: 'absolute',
-    left: 2,
-    bottom: 2,
-    width: 15,
-    height: 15,
-    borderRadius: 7.5,
+    left: 0,
+    bottom: 0,
+    width: 19,
+    height: 19,
+    borderRadius: 9.5,
     backgroundColor: '#F59E0B',
-    borderWidth: 1.2,
+    borderWidth: 1.6,
     borderColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',

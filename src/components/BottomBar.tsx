@@ -8,7 +8,8 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ITEM_IMAGES, UI_IMAGES } from '../game/assets';
+import { LinearGradient } from 'expo-linear-gradient';
+import { UI_IMAGES } from '../game/assets';
 import { ITEMS } from '../game/catalog';
 import { getSpeedupGemCost } from '../game/engine';
 import { BoardCell } from '../game/types';
@@ -50,7 +51,7 @@ export const BottomBar: React.FC<BottomBarProps> = ({
 
   return (
     <View style={styles.container}>
-      {/* Left: Storage mini-fridge button */}
+      {/* Left: Standalone 3D mini-fridge button matching reference */}
       <Pressable
         onPress={onOpenStorage}
         style={({ pressed }) => [styles.sideBtn, pressed && styles.pressed]}
@@ -64,70 +65,94 @@ export const BottomBar: React.FC<BottomBarProps> = ({
         </View>
       </Pressable>
 
-      {/* Center: Compact single-height peach info pill aligned flush with side buttons */}
-      <View style={styles.infoCard}>
+      {/* Center: Crisp white Gossip-Harbor info card with overlapping sky-blue title tab + i icon */}
+      <View style={styles.infoWrap}>
         {selectedCell && def ? (
-          <View style={styles.selectedRow}>
-            <Pressable onPress={() => onInspectItem(selectedCell.itemId)} style={styles.thumbBtn}>
-              <Image source={ITEM_IMAGES[selectedCell.itemId]} style={styles.infoThumb} resizeMode="contain" />
-            </Pressable>
-            <View style={styles.infoTextWrap}>
-              <View style={styles.titleRow}>
-                <Text style={styles.infoTitle} numberOfLines={1}>
-                  {def.name}
-                </Text>
-                <View style={styles.lvPill}>
-                  <Text style={styles.lvText}>Lv.{def.level}</Text>
-                </View>
+          <>
+            <Pressable
+              onPress={() => onInspectItem(selectedCell.itemId)}
+              style={({ pressed }) => [styles.blueTab, pressed && styles.pressed]}
+              accessibilityLabel={`查看${def.name}详情`}
+            >
+              <Text style={styles.blueTabText} numberOfLines={1}>
+                {def.name} (等级 {def.level})
+              </Text>
+              <View style={styles.infoBadge}>
+                <Text style={styles.infoBadgeText}>i</Text>
               </View>
-              <Text style={styles.infoDesc} numberOfLines={1}>
+            </Pressable>
+
+            <View style={styles.whiteCard}>
+              <Text style={styles.infoDesc} numberOfLines={2}>
                 {selectedCell.locked
-                  ? '尘网锁定：拖入相同物品解锁'
+                  ? '蛛网锁定：拖动相同棋子合并解锁。'
                   : def.isGenerator && isCooling
-                  ? `充能中 · 剩余 ${remainSec}s`
+                  ? `冷却充能中，剩余 ${remainSec} 秒，可使用宝石加速。`
                   : def.shortDesc}
               </Text>
+
+              {!selectedCell.locked ? (
+                <View style={styles.actionsRow}>
+                  {def.collectType ? (
+                    <Pressable onPress={onCollect} style={({ pressed }) => [pressed && styles.pressed]}>
+                      <LinearGradient colors={['#4ADE80', '#16A34A']} style={[styles.actionBtn, styles.collectBtn]}>
+                        <Ionicons name="sparkles" size={14} color="#FFFFFF" />
+                        <Text style={styles.actionText}>+{def.collectAmount}</Text>
+                      </LinearGradient>
+                    </Pressable>
+                  ) : def.isGenerator && isCooling ? (
+                    <Pressable onPress={onSpeedUp} style={({ pressed }) => [pressed && styles.pressed]}>
+                      <LinearGradient colors={['#F472B6', '#DB2777']} style={[styles.actionBtn, styles.gemBtn]}>
+                        <Ionicons name="flash" size={14} color="#FEF08A" />
+                        <Text style={styles.actionText}>{speedupCost}</Text>
+                      </LinearGradient>
+                    </Pressable>
+                  ) : !def.isGenerator && def.sellValue > 0 ? (
+                    <Pressable
+                      onPress={onSell}
+                      style={({ pressed }) => [pressed && styles.pressed]}
+                      accessibilityLabel="出售物品"
+                    >
+                      <LinearGradient colors={['#FB7185', '#DC2626']} style={[styles.actionBtn, styles.trashBtn]}>
+                        <Ionicons name="trash" size={16} color="#FFFFFF" />
+                        <Text style={styles.tinyCoin}>+{def.sellValue}</Text>
+                      </LinearGradient>
+                    </Pressable>
+                  ) : null}
+
+                  <Pressable
+                    onPress={onStash}
+                    style={({ pressed }) => [pressed && styles.pressed]}
+                    accessibilityLabel="存入冰箱"
+                  >
+                    <LinearGradient colors={['#38BDF8', '#0284C7']} style={[styles.actionBtn, styles.stashBtn]}>
+                      <Ionicons name="cube" size={15} color="#FFFFFF" />
+                    </LinearGradient>
+                  </Pressable>
+                </View>
+              ) : null}
             </View>
-            {!selectedCell.locked ? (
-              <View style={styles.actionsCol}>
-                {def.collectType ? (
-                  <Pressable style={[styles.actBtn, styles.collectBtn]} onPress={onCollect}>
-                    <Text style={styles.actBtnText}>收+{def.collectAmount}</Text>
-                  </Pressable>
-                ) : def.isGenerator && isCooling ? (
-                  <Pressable style={[styles.actBtn, styles.gemBtn]} onPress={onSpeedUp}>
-                    <Text style={styles.actBtnText}>{speedupCost}💎</Text>
-                  </Pressable>
-                ) : !def.isGenerator && def.sellValue > 0 ? (
-                  <Pressable style={[styles.actBtn, styles.sellBtn]} onPress={onSell}>
-                    <Text style={styles.actBtnText}>卖+{def.sellValue}</Text>
-                  </Pressable>
-                ) : null}
-                <Pressable style={[styles.actBtn, styles.stashBtn]} onPress={onStash}>
-                  <Text style={styles.actBtnText}>存入</Text>
-                </Pressable>
-              </View>
-            ) : null}
-          </View>
+          </>
         ) : (
-          <View style={styles.emptyInfo}>
+          <View style={[styles.whiteCard, styles.emptyCard]}>
             <Text style={styles.emptyInfoText} numberOfLines={1}>
-              点击棋子查看详情，拖动相同物品合成
+              点击棋子以在此处阅读其详细信息。
             </Text>
           </View>
         )}
       </View>
 
-      {/* Right: Renovation drill button */}
+      {/* Right: Standalone 3D yellow power drill button matching reference */}
       <Pressable
         onPress={onOpenRenovation}
         style={({ pressed }) => [styles.sideBtn, pressed && styles.pressed]}
         accessibilityLabel="餐厅装修"
       >
+        <View style={[styles.drillHalo, canAffordRenovation && styles.drillHaloReady]} />
         <Image source={UI_IMAGES.renovate} style={styles.sideIcon} resizeMode="contain" />
         {canAffordRenovation ? (
           <View style={styles.renovateDot}>
-            <Ionicons name="sparkles" size={10} color="#FFFFFF" />
+            <Ionicons name="checkmark" size={11} color="#FFFFFF" />
           </View>
         ) : null}
       </Pressable>
@@ -140,152 +165,197 @@ const BAR_HEIGHT = 56;
 const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-end',
     justifyContent: 'space-between',
     paddingHorizontal: 6,
-    paddingTop: 3,
-    paddingBottom: 4,
+    paddingTop: 6,
+    paddingBottom: 5,
     gap: 6,
   },
   sideBtn: {
-    width: BAR_HEIGHT,
-    height: BAR_HEIGHT,
-    borderRadius: 15,
-    backgroundColor: 'rgba(255,255,255,0.38)',
+    width: 56,
+    height: 56,
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
   },
   sideIcon: {
-    width: 48,
-    height: 48,
+    width: 54,
+    height: 54,
+  },
+  drillHalo: {
+    position: 'absolute',
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: 'rgba(34, 197, 94, 0.25)',
+  },
+  drillHaloReady: {
+    backgroundColor: 'rgba(34, 197, 94, 0.5)',
+    borderWidth: 2,
+    borderColor: '#86EFAC',
   },
   countBadge: {
     position: 'absolute',
-    bottom: -2,
+    bottom: -1,
     backgroundColor: '#0284C7',
     borderColor: '#FFFFFF',
     borderWidth: 1.5,
     borderRadius: 8,
-    paddingHorizontal: 4,
+    paddingHorizontal: 5,
     paddingVertical: 0.5,
   },
   countBadgeText: {
     color: '#FFFFFF',
-    fontSize: 8.5,
+    fontSize: 9,
     fontWeight: '900',
   },
   renovateDot: {
     position: 'absolute',
     top: -1,
     right: -1,
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: '#EF4444',
-    borderWidth: 1.5,
+    width: 19,
+    height: 19,
+    borderRadius: 9.5,
+    backgroundColor: '#22C55E',
+    borderWidth: 1.6,
     borderColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  infoCard: {
+  infoWrap: {
     flex: 1,
-    height: BAR_HEIGHT,
-    borderRadius: 15,
-    backgroundColor: '#FBC99A',
-    borderWidth: 2,
-    borderColor: '#FFE8CE',
-    paddingHorizontal: 8,
-    justifyContent: 'center',
+    position: 'relative',
+    paddingTop: 8,
+  },
+  blueTab: {
+    position: 'absolute',
+    top: -5,
+    left: 2,
+    zIndex: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#509BF5',
+    borderTopLeftRadius: 10,
+    borderTopRightRadius: 10,
+    borderBottomRightRadius: 8,
+    paddingHorizontal: 9,
+    paddingVertical: 2.5,
+    borderWidth: 1.5,
+    borderColor: '#BAE6FD',
+    maxWidth: '88%',
     ...Platform.select({
-      ios: { shadowColor: '#7C4210', shadowOpacity: 0.2, shadowRadius: 3, shadowOffset: { width: 0, height: 1 } },
+      ios: { shadowColor: '#1D4ED8', shadowOpacity: 0.25, shadowRadius: 2, shadowOffset: { width: 0, height: 1 } },
       android: { elevation: 3 },
-      web: { boxShadow: '0 2px 5px rgba(124,66,16,0.2)' },
+      web: { boxShadow: '0 2px 4px rgba(29,78,216,0.25)' },
     }),
   },
-  emptyInfo: {
+  blueTabText: {
+    color: '#FFFFFF',
+    fontSize: 11.5,
+    fontWeight: '900',
+    flexShrink: 1,
+  },
+  infoBadge: {
+    width: 16,
+    height: 16,
+    borderRadius: 5,
+    backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
+    transform: [{ rotate: '6deg' }],
+  },
+  infoBadgeText: {
+    color: '#2563EB',
+    fontSize: 11,
+    fontWeight: '900',
+    fontStyle: 'italic',
+  },
+  whiteCard: {
+    height: BAR_HEIGHT - 2,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+    borderWidth: 2,
+    borderColor: '#E2E8F0',
+    borderBottomWidth: 3.5,
+    borderBottomColor: '#CBD5E1',
+    paddingLeft: 10,
+    paddingRight: 7,
+    paddingTop: 8,
+    paddingBottom: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+    ...Platform.select({
+      ios: { shadowColor: '#1E293B', shadowOpacity: 0.2, shadowRadius: 4, shadowOffset: { width: 0, height: 2 } },
+      android: { elevation: 3 },
+      web: { boxShadow: '0 2px 6px rgba(30,41,59,0.2)' },
+    }),
+  },
+  emptyCard: {
+    paddingTop: 4,
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.88)',
   },
   emptyInfoText: {
     fontSize: 12,
     fontWeight: '800',
-    color: '#6A3B14',
+    color: '#64748B',
     textAlign: 'center',
   },
-  selectedRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  thumbBtn: {
-    borderRadius: 10,
-  },
-  infoThumb: {
-    width: 38,
-    height: 38,
-  },
-  infoTextWrap: {
-    flex: 1,
-    justifyContent: 'center',
-  },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  infoTitle: {
-    fontSize: 12.5,
-    fontWeight: '900',
-    color: '#4F280A',
-    flexShrink: 1,
-  },
-  lvPill: {
-    backgroundColor: 'rgba(255,255,255,0.78)',
-    borderRadius: 5,
-    paddingHorizontal: 4,
-    paddingVertical: 0.5,
-  },
-  lvText: {
-    fontSize: 9,
-    fontWeight: '900',
-    color: '#92400E',
-  },
   infoDesc: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: '#783E13',
-    marginTop: 2,
+    flex: 1,
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#334155',
+    lineHeight: 14.5,
   },
-  actionsCol: {
-    gap: 3,
+  actionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  actionBtn: {
+    height: 36,
+    minWidth: 36,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+    borderBottomWidth: 3.5,
+    paddingHorizontal: 7,
+    alignItems: 'center',
     justifyContent: 'center',
   },
-  actBtn: {
-    borderRadius: 7,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderWidth: 1,
-    borderColor: '#FFFFFF',
-    alignItems: 'center',
-    minWidth: 42,
-  },
-  collectBtn: {
-    backgroundColor: '#16A34A',
-  },
-  sellBtn: {
-    backgroundColor: '#EA580C',
-  },
-  gemBtn: {
-    backgroundColor: '#DB2777',
+  trashBtn: {
+    borderBottomColor: '#991B1B',
+    flexDirection: 'column',
+    paddingVertical: 1,
   },
   stashBtn: {
-    backgroundColor: '#0284C7',
+    borderBottomColor: '#0369A1',
   },
-  actBtnText: {
+  collectBtn: {
+    borderBottomColor: '#15803D',
+    flexDirection: 'row',
+    gap: 2,
+  },
+  gemBtn: {
+    borderBottomColor: '#9D174D',
+    flexDirection: 'row',
+    gap: 2,
+  },
+  actionText: {
     color: '#FFFFFF',
-    fontSize: 9.5,
+    fontSize: 10.5,
     fontWeight: '900',
+  },
+  tinyCoin: {
+    color: '#FEF08A',
+    fontSize: 8.5,
+    fontWeight: '900',
+    lineHeight: 9,
   },
   pressed: {
     transform: [{ scale: 0.94 }],
