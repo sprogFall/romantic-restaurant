@@ -44,9 +44,19 @@ interface EventPersisted {
   claimedVipPassIds: string[];
 }
 
+interface EventPulse {
+  board: 'winter' | 'sleigh';
+  index: number;
+  id: number;
+  kind?: 'merge' | 'spawn';
+  fromIndex?: number;
+  itemId?: string;
+  isLucky?: boolean;
+}
+
 interface EventTransient {
   eventToast: string | null;
-  lastEventPulse: { board: 'winter' | 'sleigh'; index: number; id: number } | null;
+  lastEventPulse: EventPulse | null;
   nextEventEnergySec: number;
 }
 
@@ -296,7 +306,14 @@ export const useEventStore = create<EventStore>()(
             winterBoard: next,
             eventEnergy: s.eventEnergy - 2,
             winterDiscovered: s.winterDiscovered.includes(dropId) ? s.winterDiscovered : [...s.winterDiscovered, dropId],
-            lastEventPulse: { board: 'winter', index: emptyIdx, id: pulseSeq },
+            lastEventPulse: {
+              board: 'winter',
+              index: emptyIdx,
+              fromIndex: index,
+              itemId: dropId,
+              kind: 'spawn',
+              id: pulseSeq,
+            },
           });
           return;
         }
@@ -350,7 +367,7 @@ export const useEventStore = create<EventStore>()(
               ? s.winterDiscovered
               : [...s.winterDiscovered, def.nextId],
             eventToast: dst.locked ? `碎冰解锁「${nd?.name ?? ''}」!` : `合成「${nd?.name ?? ''}」!`,
-            lastEventPulse: { board: 'winter', index: to, id: pulseSeq },
+            lastEventPulse: { board: 'winter', index: to, kind: 'merge', id: pulseSeq },
           });
           return;
         }
@@ -431,7 +448,7 @@ export const useEventStore = create<EventStore>()(
               ? s.sleighDiscovered
               : [...s.sleighDiscovered, def.nextId],
             eventToast: dst.locked ? `碎冰解锁「${nd?.name ?? ''}」!` : `升级合成「${nd?.name ?? ''}」!`,
-            lastEventPulse: { board: 'sleigh', index: to, id: pulseSeq },
+            lastEventPulse: { board: 'sleigh', index: to, kind: 'merge', id: pulseSeq },
           });
           return;
         }
@@ -476,7 +493,15 @@ export const useEventStore = create<EventStore>()(
             ? s.sleighDiscovered
             : [...s.sleighDiscovered, itemId],
           eventToast: isLucky ? `🍀 幸运掉落「${def?.name ?? ''}」！` : `掉落「${def?.name ?? ''}」`,
-          lastEventPulse: { board: 'sleigh', index: emptyIdx, id: pulseSeq },
+          lastEventPulse: {
+            board: 'sleigh',
+            index: emptyIdx,
+            fromIndex: -1,
+            itemId,
+            kind: 'spawn',
+            isLucky,
+            id: pulseSeq,
+          },
         });
         return true;
       },

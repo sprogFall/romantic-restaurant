@@ -115,6 +115,10 @@ export const SleighUpgradeModal: React.FC<SleighUpgradeModalProps> = ({ visible,
               catOrderItemId={catOrderItemId}
               pulseIndex={lastEventPulse?.board === 'sleigh' ? lastEventPulse.index : undefined}
               pulseId={lastEventPulse?.board === 'sleigh' ? lastEventPulse.id : undefined}
+              pulseKind={lastEventPulse?.board === 'sleigh' ? lastEventPulse.kind : undefined}
+              pulseFromIndex={lastEventPulse?.board === 'sleigh' ? lastEventPulse.fromIndex : undefined}
+              pulseItemId={lastEventPulse?.board === 'sleigh' ? lastEventPulse.itemId : undefined}
+              pulseLucky={lastEventPulse?.board === 'sleigh' ? lastEventPulse.isLucky : undefined}
               onTapCell={tapSleighCell}
               onDropCell={dropSleighCell}
             />

@@ -30,6 +30,8 @@ export interface TransientEvent {
   id: string;
   kind: 'merge' | 'spawn' | 'order' | 'error' | 'renovate' | 'collect';
   index?: number;
+  fromIndex?: number;
+  itemId?: string;
   text?: string;
 }
 
@@ -251,7 +253,13 @@ export const useGameStore = create<GameStore>()(
             energy: nextEnergy,
             energyUpdatedAt: prevFull ? now : s.energyUpdatedAt,
             selectedIndex: index,
-            lastEvent: { id: nextInstanceId('ev'), kind: 'spawn', index: emptyIdx },
+            lastEvent: {
+              id: nextInstanceId('ev'),
+              kind: 'spawn',
+              index: emptyIdx,
+              fromIndex: index,
+              itemId: spawnedId,
+            },
           });
           return;
         }

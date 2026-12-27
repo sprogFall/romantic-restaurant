@@ -13,6 +13,12 @@ module.exports = {
       'expo-asset',
       'expo-font',
       [
+        'expo-av',
+        {
+          microphonePermission: false,
+        },
+      ],
+      [
         'expo-splash-screen',
         {
           image: ICON_PATH,

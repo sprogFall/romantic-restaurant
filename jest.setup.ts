@@ -34,12 +34,15 @@ jest.mock('expo-intent-launcher', () => ({
 }));
 
 jest.mock('expo-av', () => ({
+  InterruptionModeIOS: { MixWithOthers: 0, DoNotMix: 1, DuckOthers: 2 },
+  InterruptionModeAndroid: { DoNotMix: 1, DuckOthers: 2 },
   Audio: {
     setAudioModeAsync: jest.fn(async () => undefined),
     Sound: {
       createAsync: jest.fn(async () => ({
         sound: {
           playAsync: jest.fn(async () => undefined),
+          replayAsync: jest.fn(async () => undefined),
           setPositionAsync: jest.fn(async () => undefined),
           unloadAsync: jest.fn(async () => undefined),
         },

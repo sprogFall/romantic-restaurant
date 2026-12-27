@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -13,6 +13,7 @@ import Animated, {
 import { EVENT_ITEMS } from '../game/eventCatalog';
 import { BoardCell, BoardSlot } from '../game/types';
 import { EventIcon } from './EventIcon';
+import { SpawnMeteor, SpawnMeteorOverlay } from './SpawnMeteorOverlay';
 
 interface EventMergeGridProps {
   board: BoardSlot[];
@@ -22,6 +23,10 @@ interface EventMergeGridProps {
   theme: 'green' | 'slate';
   pulseIndex?: number;
   pulseId?: number;
+  pulseKind?: 'merge' | 'spawn';
+  pulseFromIndex?: number;
+  pulseItemId?: string;
+  pulseLucky?: boolean;
   catOrderItemId?: string;
   onTapCell: (index: number) => void;
   onDropCell: (from: number, to: number) => void;
@@ -31,10 +36,24 @@ const GridTile: React.FC<{
   cell: BoardCell;
   size: number;
   pulse?: boolean;
+  hiddenForFlight?: boolean;
   catOrderItemId?: string;
-}> = ({ cell, size, pulse, catOrderItemId }) => {
+}> = ({ cell, size, pulse, hiddenForFlight, catOrderItemId }) => {
   const def = EVENT_ITEMS[cell.itemId];
   const scale = useSharedValue(1);
+  const prevHiddenRef = useRef(Boolean(hiddenForFlight));
+
+  useEffect(() => {
+    const wasHidden = prevHiddenRef.current;
+    prevHiddenRef.current = Boolean(hiddenForFlight);
+    if (wasHidden && !hiddenForFlight) {
+      scale.value = withSequence(
+        withTiming(0.55, { duration: 10 }),
+        withSpring(1.22, { damping: 8, stiffness: 280 }),
+        withSpring(1, { damping: 12, stiffness: 220 })
+      );
+    }
+  }, [hiddenForFlight, scale]);
 
   useEffect(() => {
     if (pulse) {
@@ -51,7 +70,14 @@ const GridTile: React.FC<{
   }));
 
   return (
-    <Animated.View style={[styles.tileInner, { width: size, height: size }, anim]}>
+    <Animated.View
+      style={[
+        styles.tileInner,
+        { width: size, height: size },
+        hiddenForFlight && styles.hiddenTile,
+        anim,
+      ]}
+    >
       <EventIcon
         id={cell.itemId}
         size={size * 0.86}
@@ -99,6 +125,10 @@ export const EventMergeGrid: React.FC<EventMergeGridProps> = ({
   theme,
   pulseIndex,
   pulseId,
+  pulseKind,
+  pulseFromIndex,
+  pulseItemId,
+  pulseLucky,
   catOrderItemId,
   onTapCell,
   onDropCell,
@@ -108,6 +138,70 @@ export const EventMergeGrid: React.FC<EventMergeGridProps> = ({
 
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
+  const [meteors, setMeteors] = useState<Array<SpawnMeteor & { arrived?: boolean }>>([]);
+  const handledPulseIdRef = useRef<number | undefined>(undefined);
+
+  useEffect(() => {
+    if (pulseId === undefined || pulseId === handledPulseIdRef.current) return;
+    handledPulseIdRef.current = pulseId;
+    if (
+      pulseKind === 'spawn' &&
+      pulseIndex !== undefined &&
+      pulseFromIndex !== undefined &&
+      pulseItemId
+    ) {
+      const toCol = pulseIndex % cols;
+      const toRow = Math.floor(pulseIndex / cols);
+      // fromIndex === -1 means spawned from bottom-center dropper button
+      const startX =
+        pulseFromIndex >= 0
+          ? ((pulseFromIndex % cols) + 0.5) * cellSize
+          : boardWidth / 2;
+      const startY =
+        pulseFromIndex >= 0
+          ? (Math.floor(pulseFromIndex / cols) + 0.5) * cellSize
+          : boardHeight + 26;
+      const variant = pulseLucky ? 'lucky' : theme === 'green' ? 'frost' : 'gold';
+      setMeteors((prev) => [
+        ...prev.slice(-7),
+        {
+          id: `ep_${pulseId}`,
+          itemId: pulseItemId,
+          startX,
+          startY,
+          endX: (toCol + 0.5) * cellSize,
+          endY: (toRow + 0.5) * cellSize,
+          targetIndex: pulseIndex,
+          iconSize: cellSize * 0.86,
+          cellW: cellSize,
+          cellH: cellSize,
+          variant,
+          arrived: false,
+        },
+      ]);
+    }
+  }, [pulseId, pulseKind, pulseIndex, pulseFromIndex, pulseItemId, pulseLucky, cols, cellSize, boardWidth, boardHeight, theme]);
+
+  const handleMeteorArrive = useCallback((id: string) => {
+    setMeteors((prev) => prev.map((m) => (m.id === id ? { ...m, arrived: true } : m)));
+  }, []);
+
+  const handleMeteorComplete = useCallback((id: string) => {
+    setMeteors((prev) => prev.filter((m) => m.id !== id));
+  }, []);
+
+  const renderMeteorIcon = useCallback(
+    (itemId: string, size: number) => <EventIcon id={itemId} size={size} />,
+    []
+  );
+
+  const inFlightTargets = useMemo(() => {
+    const set = new Set<number>();
+    for (const m of meteors) {
+      if (!m.arrived) set.add(m.targetIndex);
+    }
+    return set;
+  }, [meteors]);
 
   const dragX = useSharedValue(0);
   const dragY = useSharedValue(0);
@@ -204,62 +298,80 @@ export const EventMergeGrid: React.FC<EventMergeGridProps> = ({
         board[dragIndex]?.itemId === catOrderItemId));
 
   return (
-    <GestureDetector gesture={Gesture.Exclusive(pan, tap)}>
-      <View
-        style={[
-          styles.grid,
-          {
-            width: boardWidth,
-            height: boardHeight,
-            backgroundColor: darkColor,
-          },
-        ]}
-      >
-        {board.map((cell, idx) => {
-          const col = idx % cols;
-          const row = Math.floor(idx / cols);
-          const isLight = (col + row) % 2 === 0;
-          const isHover = hoverIndex === idx && dragIndex !== null && dragIndex !== idx;
-          return (
-            <View
-              key={`ec_${idx}`}
-              style={[
-                styles.cell,
-                {
-                  width: cellSize,
-                  height: cellSize,
-                  left: col * cellSize,
-                  top: row * cellSize,
-                  backgroundColor: isLight ? lightColor : darkColor,
-                },
-                isHover && (hoverMatch ? styles.hoverMerge : styles.hoverOther),
-              ]}
-            >
-              {cell && dragIndex !== idx ? (
-                <GridTile
-                  cell={cell}
-                  size={cellSize}
-                  pulse={pulseId !== undefined && pulseIndex === idx}
-                  catOrderItemId={catOrderItemId}
-                />
-              ) : null}
-            </View>
-          );
-        })}
-
-        <Animated.View
-          pointerEvents="none"
-          renderToHardwareTextureAndroid
-          style={[styles.floating, { width: cellSize, height: cellSize }, floatingStyle]}
+    <View style={[styles.outerWrap, { width: boardWidth, height: boardHeight }]}>
+      <GestureDetector gesture={Gesture.Exclusive(pan, tap)}>
+        <View
+          style={[
+            styles.grid,
+            {
+              width: boardWidth,
+              height: boardHeight,
+              backgroundColor: darkColor,
+            },
+          ]}
         >
-          {dragged ? <EventIcon id={dragged.itemId} size={cellSize * 0.92} /> : null}
-        </Animated.View>
-      </View>
-    </GestureDetector>
+          {board.map((cell, idx) => {
+            const col = idx % cols;
+            const row = Math.floor(idx / cols);
+            const isLight = (col + row) % 2 === 0;
+            const isHover = hoverIndex === idx && dragIndex !== null && dragIndex !== idx;
+            const shouldPulse =
+              pulseId !== undefined &&
+              ((pulseKind === 'merge' && pulseIndex === idx) ||
+                (pulseKind === 'spawn' && pulseFromIndex === idx));
+            return (
+              <View
+                key={`ec_${idx}`}
+                style={[
+                  styles.cell,
+                  {
+                    width: cellSize,
+                    height: cellSize,
+                    left: col * cellSize,
+                    top: row * cellSize,
+                    backgroundColor: isLight ? lightColor : darkColor,
+                  },
+                  isHover && (hoverMatch ? styles.hoverMerge : styles.hoverOther),
+                ]}
+              >
+                {cell && dragIndex !== idx ? (
+                  <GridTile
+                    cell={cell}
+                    size={cellSize}
+                    pulse={shouldPulse}
+                    hiddenForFlight={inFlightTargets.has(idx)}
+                    catOrderItemId={catOrderItemId}
+                  />
+                ) : null}
+              </View>
+            );
+          })}
+
+          <Animated.View
+            pointerEvents="none"
+            renderToHardwareTextureAndroid
+            style={[styles.floating, { width: cellSize, height: cellSize }, floatingStyle]}
+          >
+            {dragged ? <EventIcon id={dragged.itemId} size={cellSize * 0.92} /> : null}
+          </Animated.View>
+        </View>
+      </GestureDetector>
+
+      <SpawnMeteorOverlay
+        meteors={meteors}
+        renderIcon={renderMeteorIcon}
+        onArrive={handleMeteorArrive}
+        onComplete={handleMeteorComplete}
+      />
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
+  outerWrap: {
+    position: 'relative',
+    overflow: 'visible',
+  },
   grid: {
     position: 'relative',
     borderRadius: 10,
@@ -282,6 +394,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
+  },
+  hiddenTile: {
+    opacity: 0,
   },
   glassOverlay: {
     position: 'absolute',

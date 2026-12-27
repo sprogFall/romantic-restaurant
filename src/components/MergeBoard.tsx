@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Platform, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -20,6 +20,7 @@ import {
   indexToCoord,
 } from '../game/engine';
 import { BoardCell, BoardSlot, CustomerOrder } from '../game/types';
+import { SpawnMeteor, SpawnMeteorOverlay } from './SpawnMeteorOverlay';
 
 interface MergeBoardProps {
   board: BoardSlot[];
@@ -32,6 +33,8 @@ interface MergeBoardProps {
   lastEventId?: string;
   lastEventKind?: string;
   lastEventIndex?: number;
+  lastEventFromIndex?: number;
+  lastEventItemId?: string;
   onTapCell: (index: number) => void;
   onDropCell: (fromIndex: number, toIndex: number) => void;
 }
@@ -102,11 +105,13 @@ const BoardTileContent: React.FC<{
   isMatchedByOrder: boolean;
   isHinted: boolean;
   isSelected: boolean;
+  hiddenForFlight?: boolean;
   pulseKey?: string;
   nowMs: number;
-}> = React.memo(({ cell, cellW, cellH, boosterX2, isMatchedByOrder, isHinted, isSelected, pulseKey, nowMs }) => {
+}> = React.memo(({ cell, cellW, cellH, boosterX2, isMatchedByOrder, isHinted, isSelected, hiddenForFlight, pulseKey, nowMs }) => {
   const def = ITEMS[cell.itemId];
   const scale = useSharedValue(1);
+  const prevHiddenRef = useRef(Boolean(hiddenForFlight));
   const iconSize = Math.min(cellW, cellH) * 0.9;
 
   useEffect(() => {
@@ -132,15 +137,24 @@ const BoardTileContent: React.FC<{
   }, [pulseKey, scale]);
 
   useEffect(() => {
-    if (!cell.spawnedAt) return;
-    if (Date.now() - cell.spawnedAt < 350) {
+    const wasHidden = prevHiddenRef.current;
+    prevHiddenRef.current = Boolean(hiddenForFlight);
+    if (wasHidden && !hiddenForFlight) {
+      scale.value = withSequence(
+        withTiming(0.55, { duration: 10 }),
+        withSpring(1.22, { damping: 8, stiffness: 280 }),
+        withSpring(1, { damping: 12, stiffness: 220 })
+      );
+      return;
+    }
+    if (!hiddenForFlight && cell.spawnedAt && Date.now() - cell.spawnedAt < 350) {
       scale.value = withSequence(
         withTiming(0.55, { duration: 10 }),
         withSpring(1.12, { damping: 9, stiffness: 240 }),
         withSpring(1, { damping: 14, stiffness: 220 })
       );
     }
-  }, [cell.spawnedAt, scale]);
+  }, [cell.spawnedAt, hiddenForFlight, scale]);
 
   const animStyle = useAnimatedStyle(() => ({
     transform: [{ scale: scale.value }],
@@ -154,7 +168,14 @@ const BoardTileContent: React.FC<{
     Boolean(def?.maxLevel && def.level >= def.maxLevel && !def.isGenerator && def.category !== 'coin' && def.category !== 'gem');
 
   return (
-    <Animated.View style={[styles.tileInner, { width: cellW, height: cellH }, animStyle]}>
+    <Animated.View
+      style={[
+        styles.tileInner,
+        { width: cellW, height: cellH },
+        hiddenForFlight && styles.hiddenTile,
+        animStyle,
+      ]}
+    >
       {isHinted && !cell.locked ? <View style={styles.hintGlow} /> : null}
       <Image
         source={ITEM_IMAGES[cell.itemId]}
@@ -286,6 +307,8 @@ export const MergeBoard: React.FC<MergeBoardProps> = ({
   lastEventId,
   lastEventKind,
   lastEventIndex,
+  lastEventFromIndex,
+  lastEventItemId,
   onTapCell,
   onDropCell,
 }) => {
@@ -302,11 +325,70 @@ export const MergeBoard: React.FC<MergeBoardProps> = ({
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [meteors, setMeteors] = useState<Array<SpawnMeteor & { arrived?: boolean }>>([]);
+  const handledEventIdRef = useRef<string | undefined>(undefined);
 
   useEffect(() => {
     const id = setInterval(() => setNowMs(Date.now()), 1000);
     return () => clearInterval(id);
   }, []);
+
+  useEffect(() => {
+    if (!lastEventId || lastEventId === handledEventIdRef.current) return;
+    handledEventIdRef.current = lastEventId;
+    if (
+      lastEventKind === 'spawn' &&
+      lastEventFromIndex !== undefined &&
+      lastEventIndex !== undefined &&
+      lastEventItemId &&
+      ITEM_IMAGES[lastEventItemId]
+    ) {
+      const fromCoord = indexToCoord(lastEventFromIndex);
+      const toCoord = indexToCoord(lastEventIndex);
+      const newMeteor: SpawnMeteor & { arrived?: boolean } = {
+        id: lastEventId,
+        itemId: lastEventItemId,
+        startX: (fromCoord.col + 0.5) * cellW,
+        startY: (fromCoord.row + 0.5) * cellH,
+        endX: (toCoord.col + 0.5) * cellW,
+        endY: (toCoord.row + 0.5) * cellH,
+        targetIndex: lastEventIndex,
+        iconSize: Math.min(cellW, cellH) * 0.9,
+        cellW,
+        cellH,
+        variant: boosterX2 ? 'lucky' : 'gold',
+        arrived: false,
+      };
+      setMeteors((prev) => [...prev.slice(-7), newMeteor]);
+    }
+  }, [lastEventId, lastEventKind, lastEventFromIndex, lastEventIndex, lastEventItemId, cellW, cellH, boosterX2]);
+
+  const handleMeteorArrive = useCallback((id: string) => {
+    setMeteors((prev) => prev.map((m) => (m.id === id ? { ...m, arrived: true } : m)));
+  }, []);
+
+  const handleMeteorComplete = useCallback((id: string) => {
+    setMeteors((prev) => prev.filter((m) => m.id !== id));
+  }, []);
+
+  const renderMeteorIcon = useCallback(
+    (itemId: string, size: number) => (
+      <Image
+        source={ITEM_IMAGES[itemId]}
+        style={{ width: size, height: size }}
+        resizeMode="contain"
+      />
+    ),
+    []
+  );
+
+  const inFlightTargets = useMemo(() => {
+    const s = new Set<number>();
+    for (const m of meteors) {
+      if (!m.arrived) s.add(m.targetIndex);
+    }
+    return s;
+  }, [meteors]);
 
   const dragX = useSharedValue(0);
   const dragY = useSharedValue(0);
@@ -440,10 +522,11 @@ export const MergeBoard: React.FC<MergeBoardProps> = ({
             const isHover = hoverIndex === idx && dragIndex !== null && dragIndex !== idx;
             const pulseKey =
               lastEventId &&
-              lastEventIndex === idx &&
-              (lastEventKind === 'merge' || lastEventKind === 'spawn')
+              ((lastEventIndex === idx && lastEventKind === 'merge') ||
+                (lastEventFromIndex === idx && lastEventKind === 'spawn'))
                 ? lastEventId
                 : undefined;
+            const hiddenForFlight = inFlightTargets.has(idx);
 
             const isGuideTarget = Boolean(guideHighlightIndices?.has(idx));
             const hasActiveGuide = Boolean(guideHighlightIndices && guideHighlightIndices.size > 0);
@@ -481,6 +564,7 @@ export const MergeBoard: React.FC<MergeBoardProps> = ({
                     isMatchedByOrder={matchedIndices.has(idx)}
                     isHinted={hintSet.has(idx)}
                     isSelected={isSelected}
+                    hiddenForFlight={hiddenForFlight}
                     pulseKey={pulseKey}
                     nowMs={nowMs}
                   />
@@ -509,6 +593,27 @@ export const MergeBoard: React.FC<MergeBoardProps> = ({
           </Animated.View>
         </View>
       </GestureDetector>
+
+      {/* Unclipped shooting-star meteor overlay for generator spawns */}
+      <View
+        pointerEvents="none"
+        style={[
+          styles.meteorLayer,
+          {
+            top: framePadding,
+            left: framePadding,
+            width: innerWidth,
+            height: innerHeight,
+          },
+        ]}
+      >
+        <SpawnMeteorOverlay
+          meteors={meteors}
+          renderIcon={renderMeteorIcon}
+          onArrive={handleMeteorArrive}
+          onComplete={handleMeteorComplete}
+        />
+      </View>
     </View>
   );
 };
@@ -666,6 +771,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     position: 'relative',
   },
+  hiddenTile: {
+    opacity: 0,
+  },
   hintGlow: {
     position: 'absolute',
     width: '82%',
@@ -794,5 +902,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 99,
+  },
+  meteorLayer: {
+    position: 'absolute',
+    zIndex: 120,
+    overflow: 'visible',
   },
 });

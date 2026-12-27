@@ -1,44 +1,134 @@
-import { Audio } from 'expo-av';
+import { Audio, InterruptionModeAndroid, InterruptionModeIOS } from 'expo-av';
 import * as Haptics from 'expo-haptics';
 import { Platform } from 'react-native';
 import { AUDIO_ASSETS } from './assets';
 
 type SfxKey = keyof typeof AUDIO_ASSETS;
 
+const SFX_VOLUME: Record<SfxKey, number> = {
+  pop: 0.85,
+  merge: 1.0,
+  coin: 0.95,
+  order: 1.0,
+  renovate: 1.0,
+  error: 0.9,
+};
+
 const soundCache = new Map<SfxKey, Audio.Sound>();
+const loadingMap = new Map<SfxKey, Promise<Audio.Sound | null>>();
 let audioPrepared = false;
+let audioModePromise: Promise<void> | null = null;
 
 async function ensureAudioMode(): Promise<void> {
   if (audioPrepared || Platform.OS === 'web') return;
-  try {
-    await Audio.setAudioModeAsync({
-      playsInSilentModeIOS: false,
-      shouldDuckAndroid: true,
-      playThroughEarpieceAndroid: false,
-    });
-    audioPrepared = true;
-  } catch {
-    // Ignore unsupported audio environments
+  if (audioModePromise) return audioModePromise;
+
+  audioModePromise = (async () => {
+    try {
+      await Audio.setAudioModeAsync({
+        allowsRecordingIOS: false,
+        playsInSilentModeIOS: true,
+        interruptionModeIOS: InterruptionModeIOS.MixWithOthers,
+        interruptionModeAndroid: InterruptionModeAndroid.DuckOthers,
+        shouldDuckAndroid: true,
+        staysActiveInBackground: false,
+        playThroughEarpieceAndroid: false,
+      });
+      audioPrepared = true;
+    } catch (err) {
+      if (__DEV__) {
+        console.warn('[audio] setAudioModeAsync failed:', err);
+      }
+    } finally {
+      audioModePromise = null;
+    }
+  })();
+
+  return audioModePromise;
+}
+
+async function createSound(key: SfxKey): Promise<Audio.Sound | null> {
+  const baseStatus = {
+    shouldPlay: false,
+    volume: SFX_VOLUME[key],
+  };
+
+  if (Platform.OS === 'android') {
+    try {
+      const { sound } = await Audio.Sound.createAsync(AUDIO_ASSETS[key], {
+        ...baseStatus,
+        androidImplementation: 'MediaPlayer',
+      });
+      return sound;
+    } catch (err) {
+      if (__DEV__) {
+        console.warn(`[audio] MediaPlayer load failed for ${key}, falling back:`, err);
+      }
+    }
   }
+
+  try {
+    const { sound } = await Audio.Sound.createAsync(AUDIO_ASSETS[key], baseStatus);
+    return sound;
+  } catch (err) {
+    if (__DEV__) {
+      console.warn(`[audio] createAsync failed for ${key}:`, err);
+    }
+    return null;
+  }
+}
+
+async function getOrLoadSound(key: SfxKey): Promise<Audio.Sound | null> {
+  const cached = soundCache.get(key);
+  if (cached) return cached;
+
+  const existingPromise = loadingMap.get(key);
+  if (existingPromise) return existingPromise;
+
+  const loadPromise = createSound(key).then((sound) => {
+    loadingMap.delete(key);
+    if (sound) {
+      soundCache.set(key, sound);
+    }
+    return sound;
+  });
+  loadingMap.set(key, loadPromise);
+  return loadPromise;
+}
+
+function evictSound(key: SfxKey, sound: Audio.Sound): void {
+  if (soundCache.get(key) === sound) {
+    soundCache.delete(key);
+  }
+  sound.unloadAsync().catch(() => {});
+}
+
+/** Preload short SFX assets on native so first tap has zero delay */
+export async function preloadSfx(): Promise<void> {
+  if (Platform.OS === 'web') return;
+  await ensureAudioMode();
+  const keys = Object.keys(AUDIO_ASSETS) as SfxKey[];
+  await Promise.all(keys.map((key) => getOrLoadSound(key)));
 }
 
 export async function playSfx(key: SfxKey, enabled: boolean): Promise<void> {
   if (!enabled) return;
-  try {
-    await ensureAudioMode();
-    let sound = soundCache.get(key);
-    if (!sound) {
-      const created = await Audio.Sound.createAsync(AUDIO_ASSETS[key], {
-        shouldPlay: false,
-        volume: key === 'pop' ? 0.55 : 0.72,
-      });
-      sound = created.sound;
-      soundCache.set(key, sound);
+  await ensureAudioMode();
+  const volume = SFX_VOLUME[key];
+
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const sound = await getOrLoadSound(key);
+    if (!sound) return;
+    try {
+      await sound.replayAsync({ shouldPlay: true, volume });
+      return;
+    } catch (err) {
+      // Evict stale/released native player handle and retry once cleanly
+      evictSound(key, sound);
+      if (attempt === 1 && __DEV__) {
+        console.warn(`[audio] replayAsync failed for ${key}:`, err);
+      }
     }
-    await sound.setPositionAsync(0);
-    await sound.playAsync();
-  } catch {
-    // Ignore transient audio playback failures (e.g., browser autoplay guard)
   }
 }
 

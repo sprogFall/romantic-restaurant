@@ -116,6 +116,9 @@ export const WinterBoardModal: React.FC<WinterBoardModalProps> = ({ visible, onC
               theme="green"
               pulseIndex={lastEventPulse?.board === 'winter' ? lastEventPulse.index : undefined}
               pulseId={lastEventPulse?.board === 'winter' ? lastEventPulse.id : undefined}
+              pulseKind={lastEventPulse?.board === 'winter' ? lastEventPulse.kind : undefined}
+              pulseFromIndex={lastEventPulse?.board === 'winter' ? lastEventPulse.fromIndex : undefined}
+              pulseItemId={lastEventPulse?.board === 'winter' ? lastEventPulse.itemId : undefined}
               onTapCell={tapWinterCell}
               onDropCell={dropWinterCell}
             />

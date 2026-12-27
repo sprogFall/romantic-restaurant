@@ -222,14 +222,17 @@ def save_app_icons(src_path: Path) -> None:
     print("  saved assets/icon.png & assets/adaptive-icon.png")
 
 
-def write_wav(path: Path, samples: Iterable[float], sample_rate: int = 22050) -> None:
-    with wave.open(str(path), "w") as wf:
+def write_wav(path: Path, samples: Iterable[float], sample_rate: int = 22050, target_peak: float = 0.9) -> None:
+    sample_list = list(samples)
+    peak = max((abs(s) for s in sample_list), default=0.0)
+    gain = (target_peak / peak) if peak > 1e-6 else 1.0
+    with wave.open(str(path), "wb") as wf:
         wf.setnchannels(1)
         wf.setsampwidth(2)
         wf.setframerate(sample_rate)
         frames = bytearray()
-        for s in samples:
-            clamped = max(-1.0, min(1.0, s))
+        for s in sample_list:
+            clamped = max(-1.0, min(1.0, s * gain))
             frames.extend(struct.pack("<h", int(clamped * 32767)))
         wf.writeframes(bytes(frames))
 

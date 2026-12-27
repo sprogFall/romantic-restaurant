@@ -24,6 +24,7 @@ import { TopHud } from './src/components/TopHud';
 import { SCENE_IMAGES } from './src/game/assets';
 import { RENOVATION_TASKS } from './src/game/catalog';
 import { getGuideHighlightIndices } from './src/game/engine';
+import { preloadSfx } from './src/game/feedback';
 import { useEventStore } from './src/store/useEventStore';
 import { useGameStore } from './src/store/useGameStore';
 
@@ -86,6 +87,10 @@ function GameScreen() {
   const completeRenovation = useGameStore((s) => s.completeRenovation);
   const resetGame = useGameStore((s) => s.resetGame);
   const clearFeedback = useGameStore((s) => s.clearFeedback);
+
+  useEffect(() => {
+    preloadSfx();
+  }, []);
 
   useEffect(() => {
     tick();
@@ -187,6 +192,8 @@ function GameScreen() {
               lastEventId={lastEvent?.id}
               lastEventKind={lastEvent?.kind}
               lastEventIndex={lastEvent?.index}
+              lastEventFromIndex={lastEvent?.fromIndex}
+              lastEventItemId={lastEvent?.itemId}
               onTapCell={(idx) => {
                 if (guideTargetId) setGuideTargetId(null);
                 tapCell(idx);
